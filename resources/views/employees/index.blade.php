@@ -135,16 +135,16 @@
             <div class="w-full max-w-full min-w-0" x-show="tab === 'employees'" x-cloak>
                 <div class="min-w-0 text-gray-900">
                     <div class="w-full max-w-full min-w-0 overflow-x-auto overscroll-x-contain rounded-xl border border-gray-200 bg-white">
-                        <table class="min-w-full w-full table-fixed divide-y divide-gray-200">
+                        <table class="min-w-full w-full divide-y divide-gray-200">
                             <thead>
                                 <tr class="bg-gray-50">
-                                    <th class="w-[19%] px-2 py-2.5 text-left text-[11px] font-black uppercase tracking-wider text-gray-500">{{ __('Employee') }}</th>
-                                    <th class="w-[11%] px-2 py-2.5 text-left text-[11px] font-black uppercase tracking-wider text-gray-500">{{ __('RFID') }}</th>
-                                    <th class="w-[23%] px-2 py-2.5 text-left text-[11px] font-black uppercase tracking-wider text-gray-500">{{ __('Division') }}</th>
-                                    <th class="w-[13%] px-2 py-2.5 text-left text-[11px] font-black uppercase tracking-wider text-gray-500">{{ __('Role') }}</th>
-                                    <th class="w-[15%] px-2 py-2.5 text-left text-[11px] font-black uppercase tracking-wider text-gray-500">{{ __('Status') }}</th>
-                                    <th class="w-[8%] px-2 py-2.5 text-left text-[11px] font-black uppercase tracking-wider text-gray-500">{{ __('Year') }}</th>
-                                    <th class="w-[11%] px-2 py-2.5 text-center text-[11px] font-black uppercase tracking-wider text-gray-500">{{ __('Actions') }}</th>
+                                    <th class="whitespace-nowrap px-1.5 py-2 text-left text-[11px] font-black uppercase tracking-wider text-gray-500">{{ __('Employee') }}</th>
+                                    <th class="whitespace-nowrap px-1.5 py-2 text-left text-[11px] font-black uppercase tracking-wider text-gray-500">{{ __('RFID') }}</th>
+                                    <th class="whitespace-nowrap px-1.5 py-2 text-left text-[11px] font-black uppercase tracking-wider text-gray-500">{{ __('Division') }}</th>
+                                    <th class="whitespace-nowrap px-1.5 py-2 text-left text-[11px] font-black uppercase tracking-wider text-gray-500">{{ __('Role') }}</th>
+                                    <th class="whitespace-nowrap px-1.5 py-2 text-left text-[11px] font-black uppercase tracking-wider text-gray-500">{{ __('Status') }}</th>
+                                    <th class="whitespace-nowrap px-1.5 py-2 text-left text-[11px] font-black uppercase tracking-wider text-gray-500">{{ __('Year') }}</th>
+                                    <th class="whitespace-nowrap px-1.5 py-2 text-center text-[11px] font-black uppercase tracking-wider text-gray-500">{{ __('Actions') }}</th>
                                 </tr>
                             </thead>
                             <tbody id="employeeTableBody" class="bg-white divide-y divide-gray-200">
