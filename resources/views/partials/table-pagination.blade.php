@@ -123,7 +123,7 @@
                         id="{{ $perPageSelectId ?? 'table_per_page' }}"
                         name="{{ $perPageParam }}"
                         onchange="this.form.submit()"
-                        class="block h-7 w-16 rounded-lg border-gray-300 bg-white py-0.5 text-xs shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                        class="block h-7 w-20 rounded-lg border-gray-300 bg-white py-0.5 pl-2.5 pr-7 text-xs shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                     >
                         @foreach($perPageOptions as $pageSize)
                             <option value="{{ $pageSize }}" @selected($perPageValue === (int) $pageSize)>{{ $pageSize }}</option>

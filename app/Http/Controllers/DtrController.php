@@ -587,6 +587,11 @@ class DtrController extends Controller
             'Leave' => 'Leave',
             default => '',
         };
+        $overlapRemark = $documentRemark !== '' ? $documentRemark : match ($remarks) {
+            'Official Business' => 'OB',
+            'Pass Slip' => 'Pass Slip',
+            default => '',
+        };
         $slotLabels ??= array_fill_keys(['time_in', 'am_out', 'pm_in', 'time_out'], $printLabel);
 
         if (! $existing) {
@@ -594,6 +599,7 @@ class DtrController extends Controller
                 'status' => $status,
                 'remarks' => $remarks,
                 'document_remarks' => $documentRemark,
+                'overlap_remarks' => $overlapRemark,
                 'print_label' => $printLabel,
                 'slot_labels' => $slotLabels,
                 'locator_only' => $locatorOnly,
@@ -602,10 +608,17 @@ class DtrController extends Controller
             return;
         }
 
+        $mergedRemarks = collect(explode(', ', $existing['overlap_remarks'] ?? ($existing['document_remarks'] ?? '')))
+            ->push($overlapRemark)
+            ->filter()
+            ->unique()
+            ->implode(', ');
+
         $events->put($key, [
             'status' => 'Overlapping applications',
             'remarks' => 'Overlapping applications',
-            'document_remarks' => collect(explode(', ', $existing['document_remarks'] ?? ''))->push($documentRemark)->filter()->unique()->implode(', '),
+            'document_remarks' => $mergedRemarks,
+            'overlap_remarks' => $mergedRemarks,
             'print_label' => '',
             'slot_labels' => [],
             'has_overlap' => true,

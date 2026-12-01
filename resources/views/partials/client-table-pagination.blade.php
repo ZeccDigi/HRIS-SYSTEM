@@ -41,7 +41,7 @@
 
         <div class="flex items-center justify-start gap-2 sm:justify-end">
             <label for="{{ $tableKey }}_client_per_page" class="whitespace-nowrap text-[11px] font-semibold text-slate-500">Show</label>
-            <select id="{{ $tableKey }}_client_per_page" x-model.number="perPage" @change="resetPages(); applyFilters()" class="block h-7 w-16 rounded-lg border-gray-300 bg-white py-0.5 text-xs shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+            <select id="{{ $tableKey }}_client_per_page" x-model.number="perPage" @change="resetPages(); applyFilters()" class="block h-7 w-20 rounded-lg border-gray-300 bg-white py-0.5 pl-2.5 pr-7 text-xs shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                 @foreach([5, 10, 20, 50] as $pageSize)
                     <option value="{{ $pageSize }}">{{ $pageSize }}</option>
                 @endforeach
