@@ -125,6 +125,7 @@ class PdsController extends Controller
 
         $isHrPreview = true;
         $backUrl = route('employees.show', ['employee' => $employee, 'tab' => 'pds', 'pds_year' => $selectedYear]);
+        if (in_array($request->query('documents_tab'), ['pending-pds','all-pds'], true)) $backUrl = route('hr.documents.index', ['tab'=>$request->query('documents_tab'),'year'=>$selectedYear]);
         $pendingPdsReviewCount = $employee->pdsSectionReviews->where('status', 'pending')->count();
 
         return view('pds.print-2025', compact('employee', 'isHrPreview', 'backUrl', 'pendingPdsReviewCount', 'selectedYear', 'pdsYears'));
@@ -272,6 +273,9 @@ class PdsController extends Controller
         abort_unless($snapshots->hasYear($employee, $selectedYear), 422, 'Select a year within the employee service period.');
         abort_if($snapshots->isArchivedForYear($employee, $selectedYear), 409, 'This PDS year is archived. HR must restore it before editing.');
 
+        $draft = $snapshots->draftForYear($employee, $selectedYear);
+        $naFields = app(\App\Services\PdsSubmissionService::class)->validate($request, $draft);
+
         $personal = $request->input('personal', []);
         if (array_key_exists('email_address', $personal)) {
             $personal['email_address'] = strtolower(trim((string) $personal['email_address']));
@@ -411,7 +415,7 @@ class PdsController extends Controller
             'work_experience.*.salary_schedule_year' => 'nullable|integer|min:2000|max:2100',
             'work_experience.*.monthly_salary' => 'nullable|numeric|min:0|max:99999999.99',
             'training.*.title' => 'nullable|string',
-            'training.*.attachment' => 'nullable|file|mimes:pdf|max:5120',
+            'training.*.attachment' => 'nullable|file|mimes:pdf|max:20480',
             'others.*.type' => 'nullable|in:Skill,Distinction,Membership',
             'others.*.description' => 'nullable|string',
             'references.*.name' => 'nullable|string',
@@ -434,7 +438,31 @@ class PdsController extends Controller
 
         $request->merge(['work_experience' => app(\App\Services\SalaryScheduleService::class)->normalizeWorkRows($request->input('work_experience', []))]);
         $employee = $snapshots->draftForYear($employee, $selectedYear);
-        $changedFieldsBySection = $this->changedFieldsBySection($employee, $request);
+        $baseline = $snapshots->employeeForYear($employee, $selectedYear);
+        $changedFieldsBySection = $this->changedFieldsBySection($baseline, $request);
+        foreach (\App\Services\PdsSubmissionService::SECTIONS as $prefix => $section) {
+            $oldNa = array_values(array_filter($baseline->pds_na_fields ?? [], fn ($key) => $key === $prefix || str_starts_with($key, $prefix.'.')));
+            $newNa = array_values(array_filter($naFields, fn ($key) => $key === $prefix || str_starts_with($key, $prefix.'.')));
+            foreach ($newNa as $key) {
+                $parts = explode('.', $key); $relation = \App\Services\PdsSubmissionService::RELATIONS[array_shift($parts)] ?? null;
+                if ($relation && $parts && in_array(strtoupper(trim((string)data_get($baseline, $relation.'.'.implode('.', $parts)))), ['NA','N/A'], true)) $oldNa[] = $key;
+            }
+            $oldNa = array_values(array_unique($oldNa));
+            sort($oldNa); sort($newNa);
+            if ($oldNa !== $newNa) $changedFieldsBySection[$section][] = '_not_applicable';
+        }
+        if (!$request->hasFile('pds_photo') && \App\Services\PdsSubmissionService::filesDiffer('public_uploads', $baseline->profile_picture, $employee->profile_picture)) $changedFieldsBySection['Personal Information'][] = 'pds_photo';
+        if (!$request->hasFile('pds_signature') && \App\Services\PdsSubmissionService::filesDiffer('signatures', $baseline->pdsGovId?->signature_path ?? $baseline->e_signature_path, $employee->pdsGovId?->signature_path ?? $employee->e_signature_path)) $changedFieldsBySection['References'][] = 'gov_id.signature_path';
+        foreach ($changedFieldsBySection as $section => &$fields) {
+            if (!$fields && !$employee->pdsSectionReviews->contains('section_name', $section)) $fields = ['_initial_submission'];
+        }
+        unset($fields);
+        foreach ($request->input('training', []) as $i => $row) {
+            if ($request->hasFile("training.$i.attachment")) $changedFieldsBySection['Training'] = array_values(array_diff($changedFieldsBySection['Training'], ["$i.attachment_path"]));
+            if ($this->pdsFileChanged($request, "training.$i.attachment", 'documents', $baseline->pdsTrainings->values()->get($i)?->attachment_path)) $changedFieldsBySection['Training'][] = "$i.attachment_path";
+        }
+        $hasPdsChanges = collect($changedFieldsBySection)->contains(fn ($fields) => count($fields) > 0);
+        $request->merge(['pds_na_fields' => $naFields]);
 
         if ($selectedYear !== (int) now()->year || $selectedYear !== (int) ($employee->pds_record_year ?? now()->year)) {
             $snapshots->saveHistoricalDraft($employee, $selectedYear, $request, $changedFieldsBySection);
@@ -442,14 +470,15 @@ class PdsController extends Controller
                 app(\App\Services\EmployeeEmailService::class)->sync($employee, $request->input('personal.email_address'), true);
             }
             AuditLogListener::logActivity('Update PDS', 'Employees', "Updated {$selectedYear} PDS for employee #{$employee->id}.", Auth::user());
-            $this->notifyPdsReviewers($employee, $selectedYear);
+            if ($hasPdsChanges) $this->notifyPdsReviewers($employee, $selectedYear);
             return redirect()->route('pds.edit', ['year' => $selectedYear])->with('success', "{$selectedYear} PDS saved for HR review.");
         }
 
-        DB::transaction(function () use ($employee, $request, $changedFieldsBySection, $snapshots) {
+        DB::transaction(function () use ($employee, $request, $changedFieldsBySection, $snapshots, $naFields) {
             $employee->lockForUpdate()->findOrFail($employee->id);
             $employee->forceFill(['pds_record_year' => (int) now()->year])->save();
             $snapshots->ensureApprovedBaseline($employee);
+            $employee->forceFill(['pds_na_fields' => $naFields])->save();
             $employee->pdsPersonal()->updateOrCreate(['employee_id' => $employee->id], $request->input('personal', []));
             if ($request->has('personal.email_address')) {
                 app(\App\Services\EmployeeEmailService::class)->sync($employee, $request->input('personal.email_address'), true);
@@ -555,7 +584,7 @@ class PdsController extends Controller
             Auth::user()
         );
 
-        $this->notifyPdsReviewers($employee, $selectedYear);
+        if ($hasPdsChanges) $this->notifyPdsReviewers($employee, $selectedYear);
         return redirect()->route('pds.edit', $request->has('year') ? ['year' => $selectedYear] : [])->with('success', 'Personal Data Sheet successfully updated.');
     }
 
@@ -591,7 +620,7 @@ class PdsController extends Controller
 
     private function pdsReviewUpdates(Employee $employee): array
     {
-        $reviews = $employee->pdsSectionReviews->keyBy('section_name');
+        $reviews = $employee->pdsSectionReviews->where('status', 'pending')->keyBy('section_name');
 
         return [
             'personal' => $this->labelsForChangedFields($reviews->get('Personal Information')?->changed_fields ?? [], $this->personalFieldLabels(), null, false),
@@ -620,7 +649,7 @@ class PdsController extends Controller
         return [
             'Personal Information' => array_merge(
                 $this->changedKeysFromInput($employee->pdsPersonal, $request->input('personal', []), array_keys($this->personalFieldLabels())),
-                $request->hasFile('pds_photo') ? ['pds_photo'] : []
+                $this->pdsFileChanged($request, 'pds_photo', 'public_uploads', $employee->profile_picture) ? ['pds_photo'] : []
             ),
             'Family Background' => array_merge(
                 $this->changedKeysFromInput($employee->pdsFamily, $request->input('family', []), array_keys($this->familyFieldLabels())),
@@ -636,9 +665,16 @@ class PdsController extends Controller
                 $this->changedKeysFromRows($employee->pdsReferences, $request->input('references', []), array_keys($this->referenceFieldLabels()), 'references'),
                 $this->changedKeysFromInput($employee->pdsQuestionnaire, $request->input('questionnaire', []), array_keys($this->questionnaireFieldLabels()), 'questionnaire'),
                 $this->changedKeysFromInput($employee->pdsGovId, $request->input('gov_id', []), array_keys($this->governmentIdFieldLabels()), 'gov_id'),
-                $request->hasFile('pds_signature') ? ['gov_id.signature_path'] : []
+                $this->pdsFileChanged($request, 'pds_signature', 'signatures', $employee->pdsGovId?->signature_path ?? $employee->e_signature_path) ? ['gov_id.signature_path'] : []
             ),
         ];
+    }
+
+    private function pdsFileChanged(Request $request, string $field, string $disk, ?string $path): bool
+    {
+        if (!$request->hasFile($field)) return false;
+        $storage = \Illuminate\Support\Facades\Storage::disk($disk);
+        return !$path || !$storage->exists($path) || hash_file('sha256', $request->file($field)->getRealPath()) !== hash('sha256', $storage->get($path));
     }
 
     private function changedKeysFromInput($record, array $input, array $fields, ?string $prefix = null): array
@@ -650,7 +686,7 @@ class PdsController extends Controller
                 continue;
             }
 
-            if ($this->normalizePdsValue($record?->{$field} ?? null) !== $this->normalizePdsValue($input[$field] ?? null)) {
+            if ($this->normalizePdsValue($record?->{$field} ?? null, $field) !== $this->normalizePdsValue($input[$field] ?? null, $field)) {
                 $changed[] = $prefix ? "{$prefix}.{$field}" : $field;
             }
         }
@@ -671,9 +707,10 @@ class PdsController extends Controller
 
             foreach ($fields as $field) {
                 $oldValue = $record?->{$field} ?? null;
-                $newValue = $input[$field] ?? null;
+                $newValue = $field === 'attachment_path' ? ($input['existing_attachment_path'] ?? $input[$field] ?? null) : ($input[$field] ?? null);
 
-                if ($this->normalizePdsValue($oldValue) !== $this->normalizePdsValue($newValue)) {
+                if ($field === 'attachment_path' && !\App\Services\PdsSubmissionService::filesDiffer('documents', $oldValue, $newValue)) continue;
+                if ($this->normalizePdsValue($oldValue, $field) !== $this->normalizePdsValue($newValue, $field)) {
                     $changed[] = $prefix ? "{$prefix}.{$index}.{$field}" : "{$index}.{$field}";
                 }
             }
@@ -682,7 +719,7 @@ class PdsController extends Controller
         return $changed;
     }
 
-    private function normalizePdsValue($value): string
+    private function normalizePdsValue($value, ?string $field = null): string
     {
         if (is_bool($value)) {
             return $value ? '1' : '0';
@@ -692,22 +729,31 @@ class PdsController extends Controller
             return $value->format('Y-m-d');
         }
 
-        return trim((string) ($value ?? ''));
+        $value = trim((string) ($value ?? ''));
+        if (in_array(strtoupper($value), ['NA', 'N/A'], true)) return '';
+        if (in_array($field, ['umid_no','pagibig_id_no','philhealth_no','sss_no','tin_no','philsys_no','mobile_no','telephone_no'], true) && preg_match('/^[+\d\s().-]+$/', $value)) return preg_replace('/[^+\d]/', '', $value);
+        if (in_array($field, ['monthly_salary','number_of_hours','rating','height_m','weight_kg','salary_schedule_year','is_gov_service'], true) && preg_match('/^\d+(?:,\d{3})*(?:\.\d+)?$/', $value)) {
+            $number = str_replace(',', '', $value);
+            // Preserve identifiers and leading zeros.
+            if (!str_starts_with($number, '0') || str_starts_with($number, '0.')) return rtrim(rtrim(number_format((float)$number, 6, '.', ''), '0'), '.');
+        }
+        return $value;
     }
 
     private function markPdsSectionChanged(Employee $employee, string $sectionName, array $changedFields): void
     {
         $changedFields = array_values(array_unique(array_filter($changedFields)));
 
+        $review = $employee->pdsSectionReviews()->firstOrNew(['section_name' => $sectionName]);
         if (empty($changedFields)) {
+            if ($review->exists && in_array($review->status, ['pending', 'rejected'], true)) {
+                $review->update(['status' => 'approved', 'changed_fields' => [], 'remarks' => null, 'reviewed_by_id' => null]);
+            }
             return;
         }
 
-        $review = $employee->pdsSectionReviews()->firstOrNew(['section_name' => $sectionName]);
-        $existingFields = in_array($review->status, ['pending', 'rejected'], true) ? ($review->changed_fields ?? []) : [];
-
         $review->status = 'pending';
-        $review->changed_fields = array_values(array_unique(array_merge($existingFields, $changedFields)));
+        $review->changed_fields = array_values(array_unique($changedFields));
         $review->reviewed_by_id = null;
         $review->remarks = null;
         $review->save();
@@ -717,6 +763,7 @@ class PdsController extends Controller
     {
         return collect($changedFields)
             ->filter(function ($field) use ($prefix, $includeDottedFields) {
+                if (str_starts_with($field, '_')) return false;
                 if ($prefix) {
                     return str_starts_with($field, $prefix);
                 }

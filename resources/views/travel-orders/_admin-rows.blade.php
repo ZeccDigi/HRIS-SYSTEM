@@ -100,7 +100,7 @@
         /*
          * This determines which Alpine table collection owns the row.
          *
-         * review = Pending tab
+         * review = To Review tab
          * view   = All tab
          */
         $rowSection = ($actionMode ?? 'view') === 'review'
@@ -195,7 +195,7 @@
                     : ($recordStatus === 'rejected'
                         ? 'bg-red-500'
                         : 'bg-gray-300') }}"
-            title="{{ ucfirst($recordStatus) }}"
+            title="{{ ($recordStatus === 'pending' ? 'To Review' : ucfirst($recordStatus)) }}"
         ></span>
     </div>
 </td>
@@ -210,18 +210,18 @@
                     : ($rdStatus === 'rejected'
                         ? 'bg-red-500'
                         : 'bg-gray-300') }}"
-            title="{{ ucfirst($rdStatus) }}"
+            title="{{ ($rdStatus === 'pending' ? 'To Review' : ucfirst($rdStatus)) }}"
         ></span>
     </div>
 </td>
         {{-- Main status --}}
         <td class="px-2 py-2.5 align-top">
             <span
-                class="inline-flex rounded-full border px-2 py-1 text-[11px] font-bold uppercase
+                class="inline-flex whitespace-nowrap rounded-full border px-2 py-1 text-[11px] font-bold uppercase
                     {{ $statusClasses[$mainStatus]
                         ?? 'border-gray-100 bg-gray-50 text-gray-700' }}"
             >
-                {{ ucfirst($mainStatus) }}
+                {{ ($mainStatus === 'pending' ? 'To Review' : ucfirst($mainStatus)) }}
             </span>
         </td>
 
@@ -252,7 +252,7 @@
             @else
                 <span class="inline-flex items-center gap-1.5 rounded-full border border-slate-100 bg-slate-50 px-2 py-1 text-[10px] font-black uppercase tracking-wider text-slate-600">
                     <i class="fa-regular fa-clock"></i>
-                    <span>{{ __('Pending') }}</span>
+                    <span>{{ __('To Review') }}</span>
                 </span>
             @endif
         </td>
@@ -295,6 +295,7 @@
                     </a>
                 @endif
 
+                <x-personal-archive-action category="travel-orders" :record="$order" />
                 @if(in_array(strtolower(auth()->user()->role ?? ''), ['admin', 'hrstaff', 'hr staff'], true))
                     <form action="{{ route('hr.travel-orders.destroy', $order) }}" method="POST" class="inline-block" data-archive-question="{{ __('Archive this travel authority?') }}">
                         @csrf

@@ -20,11 +20,13 @@ class UtilityOption extends Model
         'parent_value',
         'sort_order',
         'is_active',
+        'rules',
     ];
 
     protected $casts = [
         'sort_order' => 'integer',
         'is_active' => 'boolean',
+        'rules' => 'array',
     ];
 
     public function scopeActive(Builder $query): Builder

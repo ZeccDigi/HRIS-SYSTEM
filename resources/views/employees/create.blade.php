@@ -1,24 +1,9 @@
 <x-app-layout>
     <x-slot name="title">{{ __('Add New Employee') }}</x-slot>
 
-    <style>
-        .employee-create-form label { font-size: 12px; line-height: 18px; }
-        .employee-create-form input:not([type="hidden"]),
-        .employee-create-form select { height: 38px; padding: 7px 10px; font-size: 13px; line-height: 22px; }
-        .employee-create-form p { font-size: 11px; line-height: 17px; }
-        .employee-create-form button { min-height: 36px; font-size: 12px; }
-        .employee-create-form input + span { padding-left: 12px; padding-right: 12px; font-size: 12px; }
-    </style>
-    <div class="py-3">
-        <div class="w-full mx-auto px-2 sm:px-3 lg:px-4">
-            <div class="mb-3">
-                <a href="{{ route('employees.index') }}" class="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50">
-                    <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-                    </svg>
-                    {{ __('Back to Records') }}
-                </a>
-            </div>
+    <div id="employee-entry-content" class="py-1">
+        <div class="w-full mx-auto px-1 sm:px-2">
+            <div class="mb-3">@include('employees.partials.entry-tabs')</div>
 
             <div class="bg-white overflow-hidden shadow-sm sm:rounded-lg border border-gray-100">
                 <div class="p-3 sm:p-4 text-gray-900 border-b border-gray-200">

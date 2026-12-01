@@ -3,7 +3,7 @@
 use App\Models\Employee;
 use App\Models\User;
 
-test('hr can assign a dated weekday core time schedule from the employee tab', function () {
+test('hr cannot bypass the employee core time approval workflow', function () {
     $hrUser = User::factory()->create([
         'must_change_password' => false,
         'is_approved' => true,
@@ -42,15 +42,6 @@ test('hr can assign a dated weekday core time schedule from the employee tab', f
         ],
     ]);
 
-    $response
-        ->assertSessionHasNoErrors()
-        ->assertRedirect(route('employees.show', ['employee' => $employee, 'tab' => 'core-time']));
-
-    $employee->refresh();
-
-    expect($employee->core_time_start_date->toDateString())->toBe('2026-11-01')
-        ->and($employee->core_time_end_date->toDateString())->toBe('2026-12-31')
-        ->and($employee->core_time_schedule['monday']['am_start'])->toBe('08:00')
-        ->and($employee->core_time_schedule['tuesday']['pm_end'])->toBe('17:00');
+    $response->assertForbidden();
+    expect($employee->refresh()->core_time_schedule)->toBeNull();
 });
-

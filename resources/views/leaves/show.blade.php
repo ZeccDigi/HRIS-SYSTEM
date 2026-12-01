@@ -71,11 +71,7 @@
                 compact
             />
 
-            <x-approver-remarks :reviews="[
-                ['label' => __('HR Staff'), 'comment' => $leaf->hrstaff_remarks],
-                ['label' => __('Chief'), 'comment' => $leaf->chief_remarks],
-                ['label' => __('Regional Director'), 'comment' => $leaf->rd_remarks],
-            ]" />
+
 
             {{-- Full A4 leave form preview --}}
             <section
@@ -99,6 +95,12 @@
             </section>
 
             @include('leaves._attachment-preview', ['leaveRequest' => $leaf])
+
+            <x-approver-remarks :reviews="[
+                ['label' => __('HR Staff'), 'comment' => $leaf->hrstaff_remarks],
+                ['label' => __('Chief'), 'comment' => $leaf->chief_remarks],
+                ['label' => __('Regional Director'), 'comment' => $leaf->rd_remarks],
+            ]" />
         </div>
     </div>
 

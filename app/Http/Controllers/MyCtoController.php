@@ -117,6 +117,14 @@ class MyCtoController extends Controller
             return redirect()->route('dashboard')->with('error', 'Unauthorized.');
         }
 
+        $existingAttachments = $existing ? $existing->allAttachments() : [];
+        $removedPaths = array_filter((array) $request->input('remove_attachments', []), 'is_string');
+        $remainingExisting = array_values(array_filter(
+            $existingAttachments,
+            fn ($item) => ! in_array($item['path'] ?? '', $removedPaths, true)
+        ));
+        $needsAttachment = $request->input('type') === 'earn' && count($remainingExisting) === 0;
+
         $validated = $request->validate([
             'type' => 'required|in:earn,use',
             'date_start' => 'required|date',
@@ -124,7 +132,11 @@ class MyCtoController extends Controller
             'hours' => ['required', 'numeric', $request->input('type') === 'earn' ? 'min:2' : 'min:0.5', 'max:999'],
             'purpose' => ['nullable', 'string', 'max:2000'],
             'overtime_authority_reference' => 'nullable|string|max:255',
-            'attachment' => [($request->input('type') === 'earn' && !$existing?->attachment_path) ? 'required' : 'nullable', 'file', 'mimes:pdf', 'max:5120'],
+            'attachment' => ['nullable', 'file', 'mimes:pdf', 'mimetypes:application/pdf', 'max:20480'],
+            'attachments' => [($needsAttachment && ! $request->hasFile('attachment')) ? 'required' : 'nullable', 'array', 'max:5'],
+            'attachments.*' => ['file', 'mimes:pdf', 'mimetypes:application/pdf', 'max:20480'],
+            'remove_attachments' => 'nullable|array',
+            'remove_attachments.*' => 'string|max:512',
         ]);
 
         $validated['purpose'] = trim((string) ($validated['purpose'] ?? ''));
@@ -165,9 +177,12 @@ class MyCtoController extends Controller
         }
 
         if ($existing) {
-            DB::transaction(function () use ($existing, $employee, $validated, $request) {
+            $wasReturned = false;
+            DB::transaction(function () use ($existing, $employee, $validated, $request, &$wasReturned) {
                 $current = CtoRequest::query()->lockForUpdate()->findOrFail($existing->id);
                 abort_unless($current->canBeEditedBy($employee), 403);
+                $wasReturned = $current->status === 'returned';
+                $attachmentUpdates = $this->processCtoAttachments($request, $current);
                 $current->update([
                     'type' => $validated['type'] ?? null,
                     'date_start' => $validated['date_start'] ?? null,
@@ -180,18 +195,22 @@ class MyCtoController extends Controller
                     'overtime_authority_reference' => $validated['type'] === 'earn' ? ($validated['overtime_authority_reference'] ?? null) : null,
                     'cto_balance_before' => $employee->cto_balance,
                     'cto_balance_after' => $validated['type'] === 'use' ? (float) $employee->cto_balance - (float) $validated['hours'] : null,
-                    'attachment_path' => $request->file('attachment')?->store('cto-attachments', 'documents') ?? $current->attachment_path,
-                    'attachment_original_name' => $request->file('attachment')?->getClientOriginalName() ?? $current->attachment_original_name,
+                    ...$attachmentUpdates,
+                    'status' => $wasReturned ? 'pending' : $current->status,
+                    'hrstaff_status' => $wasReturned ? 'pending' : $current->hrstaff_status,
+                    'approved_by_hrstaff' => $wasReturned ? null : $current->approved_by_hrstaff,
                 ]);
             });
 
-            return redirect()->route('my-cto.show', $existing)->with('success', 'Request updated successfully.');
+            if ($wasReturned) {
+                $hrUsers = User::whereHas('employee', fn ($query) => $query->whereIn('account_role', ['hrstaff', 'admin']))->get();
+                Notification::send($hrUsers, new CtoRequestNotification($existing->fresh(), 'CTO Request Resubmitted', 'An employee corrected and resubmitted a CTO request for HR review.'));
+            }
+
+            return redirect()->route('my-cto.show', $existing)->with('success', $wasReturned ? 'Request corrected and resubmitted for HR review.' : 'Request updated successfully.');
         }
 
-        $attachmentPath = null;
-        if ($request->hasFile('attachment')) {
-            $attachmentPath = $request->file('attachment')->store('cto-attachments', 'documents');
-        }
+        $attachmentUpdates = $this->processCtoAttachments($request);
 
         $ctoBalanceBefore = (float) $employee->cto_balance;
         $ctoBalanceAfter = $validated['type'] === 'use'
@@ -238,8 +257,9 @@ class MyCtoController extends Controller
                 ? ($validated['overtime_authority_reference'] ?? null)
                 : null,
             'exception_justification' => null,
-            'attachment_path' => $attachmentPath,
-            'attachment_original_name' => $request->file('attachment')?->getClientOriginalName(),
+            'attachment_path' => $attachmentUpdates['attachment_path'] ?? null,
+            'attachment_original_name' => $attachmentUpdates['attachment_original_name'] ?? null,
+            ...$attachmentUpdates,
             'cto_balance_before' => $ctoBalanceBefore,
             'cto_balance_after' => $ctoBalanceAfter,
         ]);
@@ -359,5 +379,59 @@ class MyCtoController extends Controller
         $perPage = (int) $request->query('per_page', 5);
 
         return in_array($perPage, [5, 10, 20, 50], true) ? $perPage : 5;
+    }
+
+    private function processCtoAttachments(Request $request, ?CtoRequest $existing = null): array
+    {
+        $items = $existing ? $existing->allAttachments() : [];
+
+        $removedPaths = array_filter((array) $request->input('remove_attachments', []), 'is_string');
+        if (! empty($removedPaths)) {
+            $items = array_values(array_filter(
+                $items,
+                fn ($item) => ! in_array($item['path'] ?? '', $removedPaths, true)
+            ));
+        }
+
+        $uploadedFiles = [];
+        if ($request->hasFile('attachments')) {
+            foreach ((array) $request->file('attachments') as $file) {
+                if ($file && $file->isValid()) {
+                    $uploadedFiles[] = $file;
+                }
+            }
+        }
+        if ($request->hasFile('attachment')) {
+            $single = $request->file('attachment');
+            if ($single && $single->isValid()) {
+                $uploadedFiles[] = $single;
+            }
+        }
+
+        foreach ($uploadedFiles as $file) {
+            if (count($items) >= 5) {
+                break;
+            }
+            $items[] = [
+                'path' => $file->store('cto-attachments', 'documents'),
+                'name' => $file->getClientOriginalName(),
+            ];
+        }
+
+        if (empty($uploadedFiles) && empty($removedPaths)) {
+            return [];
+        }
+
+        $first = $items[0] ?? null;
+        $result = [
+            'attachment_path' => $first['path'] ?? null,
+            'attachment_original_name' => $first['name'] ?? null,
+        ];
+
+        if (\Illuminate\Support\Facades\Schema::hasColumn('cto_requests', 'attachments')) {
+            $result['attachments'] = ! empty($items) ? array_values($items) : null;
+        }
+
+        return $result;
     }
 }

@@ -159,11 +159,15 @@ const state = new Proxy({}, {
 });
 
 state.pick(input.vl);
+if (!state.matchesType(input.sl)) throw Error('Reopening a selected leave must show other leave types');
+state.query = 'no-matching-leave'; state.clearSelectionIfSearching();
+if (state.matchesType(input.sl)) throw Error('Typing must still filter the dropdown');
+state.pick(input.vl);
 if (parent.monetization !== false) throw Error('Ordinary leave must remain the initial mode');
 parent.monetization = true;
 if (state.monetization !== true) throw Error('Picker must inherit the parent monetization state');
 state.pick(input.sl);
-if (parent.monetizationBasis !== 'exceptional') throw Error('Sick Leave must choose exceptional monetization');
+if (parent.monetization !== false || state.canMonetize) throw Error('Sick Leave must be disabled while VL credits remain');
 console.log('Modal state verified');
 JS]);
     $process->setInput(json_encode(['script' => $script, 'form' => $form->getAttribute('x-data'), 'picker' => $picker->getAttribute('x-data'), 'vl' => (string) $vl->id, 'sl' => (string) $sl->id], JSON_THROW_ON_ERROR));
@@ -190,4 +194,38 @@ test('rejection releases the pending reservation without a credit deduction', fu
     expect($leave->fresh()->status)->toBe('rejected')
         ->and($employee->leaveCredits()->where('leave_type_id', $vl->id)->value('balance'))->toBe($before)
         ->and(LeaveCreditTransaction::where('type', 'monetization')->count())->toBe(0);
+});
+
+
+test('monetization availability disables insufficient credits and preserves eligible exceptional requests', function () {
+    [$users, $employee, $vl, $sl] = monetizationFixture();
+    $service = app(LeaveMonetizationService::class);
+    $setBalance = function ($type, $balance) use ($employee) {
+        $credit = $employee->leaveCredits()->where('leave_type_id', $type->id)->firstOrFail();
+        $credit->update(['adjusted' => (float) $credit->adjusted + $balance - (float) $credit->balance]);
+        app(LeaveCreditService::class)->ensureCredits($employee, 2026);
+    };
+    $setBalance($vl, 0);
+    $setBalance($sl, 0);
+    $availability = $service->availability($employee, $vl, 2026);
+    expect($availability['regular']['enabled'])->toBeFalse()->and($availability['exceptional']['enabled'])->toBeFalse();
+    $setBalance($vl, 14);
+    $setBalance($sl, 20);
+    $availability = $service->availability($employee, $vl, 2026);
+    expect($availability['regular']['enabled'])->toBeFalse()->and($availability['exceptional']['enabled'])->toBeFalse();
+    $setBalance($vl, 15);
+    expect($service->availability($employee, $vl, 2026)['regular']['enabled'])->toBeTrue();
+    $setBalance($vl, 0);
+    expect($service->availability($employee, $sl, 2026)['exceptional']['enabled'])->toBeTrue();
+});
+
+test('monetization availability reserves pending credits but excludes the request being edited', function () {
+    [$users, $employee, $vl] = monetizationFixture();
+    $service = app(LeaveMonetizationService::class);
+    $before = $service->availability($employee, $vl, 2026)['balance'];
+    $this->actingAs($users['employee'])->post(route('leaves.store'), monetizationPayload($vl))->assertSessionHasNoErrors();
+    $request = $employee->leaveRequests()->firstOrFail();
+    expect($service->availability($employee, $vl, 2026)['balance'])->toBe($before - 10)
+        ->and($service->availability($employee, $vl, 2026, $request->id)['balance'])->toBe($before);
+    $this->get(route('leaves.edit', $request))->assertOk()->assertViewHas('leaveTypePicker', fn ($picker) => $picker[$vl->id]['monetization']['balance'] === $before);
 });

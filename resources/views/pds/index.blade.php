@@ -142,23 +142,18 @@
                                                 {{ ucfirst($employee->position) }}
                                             </p>
                                         </div>
-                                        
+
                                         <div class="mt-3">
                                             @if($isAllApproved)
                                                 <span class="inline-flex items-center px-3 py-1 bg-emerald-100 text-emerald-800 text-[10px] font-black uppercase tracking-widest rounded-full border border-emerald-200">
                                                     <svg class="w-3 h-3 mr-1" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd" /></svg>
                                                     Complete — HR Approved
                                                 </span>
-                                            @else
-                                                <span class="inline-flex items-center px-3 py-1 bg-amber-100 text-amber-800 text-[10px] font-black uppercase tracking-widest rounded-full border border-amber-200">
-                                                    <svg class="w-3 h-3 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" /></svg>
-                                                    Pending HR Approval
-                                                </span>
                                             @endif
                                         </div>
                                     </div>
                                 </div>
-                                
+
                                 <div class="mt-8 pt-8 border-t border-gray-200/60 space-y-4">
                                     <div class="flex items-center gap-3">
                                         <div class="w-10 h-10 bg-white border border-gray-200 rounded-lg flex items-center justify-center">
@@ -188,10 +183,8 @@
                                 <div class="flex flex-col md:flex-row justify-between items-start md:items-end mb-6 gap-2">
                                     <div>
                                         <h4 class="text-lg font-black text-gray-900">Completion Status</h4>
-                                        <p class="text-sm text-gray-500 font-medium italic">Complete when every section is approved by HR.</p>
-                                        <p class="mt-1 text-xs text-gray-400 font-semibold">
-                                            {{ $approvedCount }} of {{ $totalSections }} sections approved by HR.
-                                        </p>
+                                        <p class="text-sm text-gray-500 font-medium italic">Complete when HR verifies the PDS.</p>
+
                                     </div>
                                     <div class="bg-blue-900 text-white px-5 py-2 rounded-xl shadow-md border-b-2 border-blue-900 leading-none">
                                         <span class="text-2xl font-black">{{ $percentage }}%</span>
@@ -215,7 +208,7 @@
                                         <a href="{{ route('pds.edit', ['tab' => $section['tab']]) }}" class="group flex items-center p-4 bg-white rounded-xl border border-gray-100 shadow-sm transition-all duration-200 hover:border-blue-300 hover:shadow-md cursor-pointer relative overflow-hidden">
                                             <!-- Hover indicator bar -->
                                             <div class="absolute left-0 top-0 bottom-0 w-1 bg-blue-500 opacity-0 group-hover:opacity-100 transition-opacity"></div>
-                                            
+
                                             <div class="flex-shrink-0 w-10 h-10 rounded-lg flex items-center justify-center mr-4 transition-transform group-hover:scale-110 {{ $section['filled'] ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-100 text-gray-400 group-hover:bg-blue-50 group-hover:text-blue-500' }}">
                                                 @if($section['filled'])
                                                     <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 20 20">

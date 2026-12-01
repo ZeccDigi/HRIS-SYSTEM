@@ -127,7 +127,7 @@
                     <label for="ctoStatus" class="sr-only">{{ __('Status') }}</label>
                     <select id="ctoStatus" x-model="status" @change="applyFilters()" class="block h-9 w-full rounded-lg border-gray-300 bg-white text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                         <option value="">{{ __('Status') }}</option>
-                        <option value="pending">{{ __('Pending') }}</option>
+                        <option value="pending">{{ __('To Review') }}</option>
                         <option value="approved">{{ __('Approved') }}</option>
                         <option value="rejected">{{ __('Rejected') }}</option>
                     </select>
@@ -155,7 +155,7 @@
                 </div>
             </div>
 
-            {{-- Pending CTO table --}}
+            {{-- To Review CTO table --}}
             <div
                 x-show="tab === 'pending'"
                 x-cloak
@@ -394,20 +394,15 @@
                 <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" @click="closeApproveModal()"></div>
 
                 <div @click.stop class="relative z-10 w-full max-w-xs overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl">
-                    <div class="border-b border-slate-100 px-4 py-3">
+                    <div class="px-5 py-6 text-center">
                         <h2 class="text-base font-black text-slate-900" x-text="approveModalHeading"></h2>
-                        <p class="mt-0.5 text-xs text-slate-500" x-text="approveModalTitle"></p>
                     </div>
 
-                    <div class="px-4 py-3 text-center">
-                        <p class="whitespace-pre-line text-xs leading-5 text-slate-600" x-text="approveModalDescription"></p>
-                    </div>
-
-                    <div class="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50 px-4 py-3 sm:flex-row sm:justify-end">
+                    <div class="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50 px-4 py-3 sm:flex-row sm:justify-between">
                         <button
                             type="button"
                             @click="closeApproveModal()"
-                            class="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-[11px] font-black uppercase tracking-widest text-slate-600 transition hover:bg-slate-100"
+                            class="inline-flex items-center justify-center rounded-lg border border-orange-300 bg-white px-3 py-2 text-[11px] font-black uppercase tracking-widest text-orange-600 transition hover:bg-orange-50"
                         >
                             {{ __('Cancel') }}
                         </button>
@@ -457,11 +452,11 @@
                         ></textarea>
                     </div>
 
-                    <div class="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50 px-4 py-3 sm:flex-row sm:justify-end">
+                    <div class="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50 px-4 py-3 sm:flex-row sm:justify-between">
                         <button
                             type="button"
                             @click="closeRejectModal()"
-                            class="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-[11px] font-black uppercase tracking-widest text-slate-600 transition hover:bg-slate-100"
+                            class="inline-flex items-center justify-center rounded-lg border border-orange-300 bg-white px-3 py-2 text-[11px] font-black uppercase tracking-widest text-orange-600 transition hover:bg-orange-50"
                         >
                             {{ __('Cancel') }}
                         </button>

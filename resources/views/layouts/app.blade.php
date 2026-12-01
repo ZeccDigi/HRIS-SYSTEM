@@ -150,10 +150,12 @@
                     $isDashboardPage = request()->routeIs('dashboard');
                     $isSalnFormPage = request()->routeIs('salns.create') || (request()->routeIs('salns.index') && request()->boolean('edit'));
                     $isPdsFormPage = request()->routeIs('pds.index', 'pds.edit', 'employees.pds.show') || $isSalnFormPage;
+                    $isEmployeeEntryPage = request()->routeIs('employees.create', 'employees.bulk.*');
+                    $isCoreTimePage = request()->routeIs('core-time.*', 'hr.core-time.*', 'hr.documents.*');
                     $isReportsPage = request()->routeIs('reports.*');
-                    $isFullWidthPage = $isDashboardPage || $isPdsFormPage || $isReportsPage || request()->routeIs($applicationListRoutes);
+                    $isFullWidthPage = $isCoreTimePage || $isEmployeeEntryPage || $isDashboardPage || $isPdsFormPage || $isReportsPage || request()->routeIs($applicationListRoutes);
                     $flatContentRoutes = [...$applicationListRoutes, 'announcements.show', 'audit-logs.login', 'audit-logs.activity'];
-                    $isFlatContentPage = $isSalnFormPage || $isReportsPage || request()->routeIs($flatContentRoutes);
+                    $isFlatContentPage = $isCoreTimePage || $isEmployeeEntryPage || $isSalnFormPage || $isReportsPage || request()->routeIs($flatContentRoutes);
                     $contentPanelClass = $isFlatContentPage
                         ? 'overflow-visible bg-transparent shadow-none border-0'
                         : ($isDashboardPage
@@ -168,12 +170,13 @@
                         request()->routeIs('travel-orders.*', 'hr.travel-orders.*') => ['module' => 'Travel Authority', 'page' => 'Travel Authority'],
                         request()->routeIs('locator-slips.*', 'hr.locator-slips.*') => ['module' => 'Locator Slip', 'page' => 'Locator Slip'],
                         request()->routeIs('my-dtr.*', 'dtr.*') => ['module' => 'DTR', 'page' => 'Daily Time Record'],
+                        request()->routeIs('core-time.*', 'hr.core-time.*', 'hr.documents.*') => ['module' => 'Core Time', 'page' => 'Core Time'],
                         request()->routeIs('reports.*') => ['module' => 'Reports', 'page' => 'Reports'],
                         request()->routeIs('announcements.*') => ['module' => 'Announcements', 'page' => 'Announcements'],
                         default => null,
                     };
                 @endphp
-                <main class="flex-1 relative overflow-x-hidden focus:outline-none {{ request()->routeIs('dashboard') ? 'overflow-hidden py-3' : ($isReportsPage ? 'overflow-y-auto py-3' : 'overflow-y-auto py-6') }}">
+                <main class="flex-1 relative overflow-x-hidden focus:outline-none {{ request()->routeIs('dashboard') ? 'overflow-hidden py-3' : (($isEmployeeEntryPage || $isCoreTimePage) ? 'overflow-y-auto py-2' : ($isReportsPage ? 'overflow-y-auto py-3' : 'overflow-y-auto py-6')) }}">
                     <div class="mx-auto w-full min-w-0 {{ $isPdsFormPage ? 'max-w-screen-2xl px-3 sm:px-4 md:px-6' : ($isFullWidthPage ? 'max-w-none px-1 sm:px-2 md:px-3' : 'max-w-7xl px-4 sm:px-6 md:px-8') }}">
                         <!-- Page Heading -->
                         @isset($header)

@@ -179,8 +179,8 @@
                         <table class="w-full table-fixed border-collapse text-left text-[11px] leading-tight">
                             <thead>
                                 <tr class="border-b border-slate-200 bg-slate-50 text-[9px] font-black uppercase tracking-wider text-slate-400">
-                                    <th class="w-[16%] px-3 py-2.5">Employee</th>
-                                    <th class="w-[24%] px-3 py-2.5">Department</th>
+                                    <th class="w-[17%] px-3 py-2.5">Employee</th>
+                                    <th class="w-[23%] px-3 py-2.5">Department</th>
                                     <th class="w-[15%] px-3 py-2.5">Position</th>
                                     <th class="w-[9%] px-3 py-2.5">AM In</th>
                                     <th class="w-[9%] px-3 py-2.5">AM Out</th>
@@ -261,12 +261,7 @@
                                         <td class="px-3 py-2.5 align-top text-[11px] font-semibold text-slate-600">
                                             <div class="whitespace-normal break-words">{{ $employee->position ?: 'N/A' }}</div>
                                         </td>
-                                        <td class="px-3 py-2.5 align-top font-bold whitespace-normal break-all {{ ! $item['time_in'] && isset($item['slot_labels']['time_in']) ? 'text-[9px] leading-tight text-blue-700' : 'text-[11px] text-slate-900' }}">
-                                            @if($item['time_in']){{ \Carbon\Carbon::parse($item['time_in'])->format('h:i A') }}@elseif(isset($item['slot_labels']['time_in']))<x-dtr-reference :value="$item['slot_labels']['time_in']" />@else{{ ($item['blank_day'] ?? false) ? '' : 'N/A' }}@endif
-                                        </td>
-                                        <td class="px-3 py-2.5 align-top font-bold whitespace-normal break-all {{ ! $item['am_out'] && isset($item['slot_labels']['am_out']) ? 'text-[9px] leading-tight text-blue-700' : 'text-[11px] text-slate-900' }}">@if($item['am_out']){{ \Carbon\Carbon::parse($item['am_out'])->format('h:i A') }}@elseif(isset($item['slot_labels']['am_out']))<x-dtr-reference :value="$item['slot_labels']['am_out']" />@else{{ ($item['blank_day'] ?? false) ? '' : 'N/A' }}@endif</td>
-                                        <td class="px-3 py-2.5 align-top font-bold whitespace-normal break-all {{ ! $item['pm_in'] && isset($item['slot_labels']['pm_in']) ? 'text-[9px] leading-tight text-blue-700' : 'text-[11px] text-slate-900' }}">@if($item['pm_in']){{ \Carbon\Carbon::parse($item['pm_in'])->format('h:i A') }}@elseif(isset($item['slot_labels']['pm_in']))<x-dtr-reference :value="$item['slot_labels']['pm_in']" />@else{{ ($item['blank_day'] ?? false) ? '' : 'N/A' }}@endif</td>
-                                        <td class="px-3 py-2.5 align-top font-bold whitespace-normal break-all {{ ! $item['time_out'] && isset($item['slot_labels']['time_out']) ? 'text-[9px] leading-tight text-blue-700' : 'text-[11px] text-slate-900' }}">@if($item['time_out']){{ \Carbon\Carbon::parse($item['time_out'])->format('h:i A') }}@elseif(isset($item['slot_labels']['time_out']))<x-dtr-reference :value="$item['slot_labels']['time_out']" />@else{{ ($item['blank_day'] ?? false) ? '' : 'N/A' }}@endif</td>
+                                        <x-dtr-time-slots :record="$item" :labels="$item['slot_labels'] ?? []" mode="monitor" />
                                         <td class="px-3 py-2.5 text-center align-top">
                                             <a
                                                 href="{{ route('dtr.employee', [

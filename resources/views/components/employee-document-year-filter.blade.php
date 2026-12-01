@@ -19,7 +19,7 @@
     <div class="relative w-32">
         <label for="employee-{{ $tab }}-status" class="sr-only">{{ __('Status') }}</label>
         <select id="employee-{{ $tab }}-status" name="{{ $tab }}_status" onchange="this.form.submit()" class="h-9 w-full appearance-none rounded-lg border-slate-300 bg-white pl-3 pr-8 py-1 text-xs shadow-sm focus:border-indigo-500 focus:ring-indigo-500" style="background-image:none">
-            @foreach(['all' => 'All Statuses', 'pending' => 'Pending', 'approved' => 'Approved', ($tab === 'pds' ? 'rejected' : 'returned') => ($tab === 'pds' ? 'Rejected' : 'Returned')] as $value => $label)
+            @foreach(['all' => 'All Statuses', 'pending' => 'To Review', 'approved' => 'Approved', ($tab === 'pds' ? 'rejected' : 'returned') => ($tab === 'pds' ? 'Rejected' : 'Returned')] as $value => $label)
                 <option value="{{ $value }}" @selected($status === $value)>{{ $label }}</option>
             @endforeach
         </select>

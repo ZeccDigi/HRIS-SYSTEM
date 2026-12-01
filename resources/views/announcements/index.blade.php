@@ -573,7 +573,7 @@
                                             ></span>
 
                                             <p class="mt-0.5 text-xs text-gray-400">
-                                                {{ __('PDF file only, maximum 5 MB') }}
+                                                {{ __('PDF file only, maximum 20 MB') }}
                                             </p>
                                         </div>
                                     </div>

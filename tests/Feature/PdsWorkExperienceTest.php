@@ -21,10 +21,10 @@ it('keeps government service selections on employee and HR forms and publishes o
     Employee::factory()->for($hr)->create(['account_role' => 'hrstaff']);
 
     foreach ([1, 0, 1] as $value) {
-        $this->actingAs($user)->put(route('pds.update'), ['work_experience' => [[
+        $this->actingAs($user)->put(route('pds.update'), completePdsRequest($employee, ['work_experience' => [[
             'position_title' => 'Test Officer', 'company' => 'Test Agency',
             'date_from' => '2020-01-01', 'is_gov_service' => (string) $value,
-        ]]])->assertSessionHasNoErrors();
+        ]]]))->assertSessionHasNoErrors();
         expect($employee->pdsWorkExperiences()->firstOrFail()->toArray()['is_gov_service'])->toBe($value);
         $this->get(route('pds.edit'))->assertOk()->assertSee('&quot;is_gov_service&quot;:'.$value, false);
         $this->actingAs($hr)->get(route('employees.pds.show', $employee))->assertOk()

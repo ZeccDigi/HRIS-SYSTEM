@@ -24,6 +24,7 @@ class TravelOrder extends Model
         'driver_name',
         'vehicle_plate_no',
         'attachment_path',
+        'attachments',
         'status',
         'approved_by_recordofficer',
         'recordofficer_status',
@@ -52,6 +53,7 @@ class TravelOrder extends Model
         'tar_rd_remarks',
         'tar_approved_at',
         'tar_attachment_path',
+        'tar_attachment_paths',
         'tar_submitted_at',
         'tar_remarks',
         'tar_activity',
@@ -78,8 +80,69 @@ class TravelOrder extends Model
             'tar_submitted_at' => 'datetime',
             'tar_approved_at' => 'datetime',
             'tar_activity_date' => 'date',
+            'attachments' => 'array',
             'tar_attachments' => 'array',
+            'tar_attachment_paths' => 'array',
         ];
+    }
+
+    public function allAttachments(): array
+    {
+        $items = [];
+        $seen = [];
+
+        foreach ((array) ($this->attachments ?? []) as $item) {
+            if (! is_array($item) || empty($item['path'])) {
+                continue;
+            }
+            $path = (string) $item['path'];
+            if (isset($seen[$path])) {
+                continue;
+            }
+            $seen[$path] = true;
+            $items[] = [
+                'path' => $path,
+                'name' => (string) ($item['name'] ?? (basename($path) ?: 'Supporting document.pdf')),
+            ];
+        }
+
+        if ($this->attachment_path && ! isset($seen[$this->attachment_path])) {
+            array_unshift($items, [
+                'path' => (string) $this->attachment_path,
+                'name' => basename((string) $this->attachment_path) ?: 'Supporting document.pdf',
+            ]);
+        }
+
+        return $items;
+    }
+
+    public function getTarAttachmentListAttribute(): array
+    {
+        $items = $this->tar_attachment_paths;
+        if (is_array($items) && count($items) > 0) {
+            return array_values(array_map(function ($item, $index) {
+                if (is_array($item)) {
+                    return [
+                        'path' => (string) ($item['path'] ?? ''),
+                        'name' => (string) ($item['name'] ?? ('Attachment ' . ($index + 1))),
+                    ];
+                }
+
+                return [
+                    'path' => (string) $item,
+                    'name' => basename((string) $item) ?: ('Attachment ' . ($index + 1)),
+                ];
+            }, $items, array_keys($items)));
+        }
+
+        if ($this->tar_attachment_path) {
+            return [[
+                'path' => (string) $this->tar_attachment_path,
+                'name' => basename((string) $this->tar_attachment_path) ?: 'Supporting Document',
+            ]];
+        }
+
+        return [];
     }
 
     public function canBeEditedBy(?Employee $employee): bool

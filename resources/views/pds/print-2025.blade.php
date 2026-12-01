@@ -1230,7 +1230,7 @@ html, body { width: 215.9mm; margin: 0; background: #fff; }
 
 <td rowspan="2" colspan="2" style="border-left:0;border-right:0.55mm solid #000;border-top:0.55mm solid #000;border-bottom:0.22mm solid #000;background:#e6e6e6;text-align:center;vertical-align:middle;white-space:pre-wrap;font-size:5.04pt"><span class="pds-label">PERIOD OF ATTENDANCE</span></td>
 
-<td rowspan="3" style="border-left:0;border-right:0.22mm solid #000;border-top:0;border-bottom:0.22mm solid #000;background:#e6e6e6;text-align:center;vertical-align:middle;white-space:pre-wrap;font-size:5.04pt"><span class="pds-label">HIGHEST LEVEL/                     UNITS EARNED       
+<td rowspan="3" style="border-left:0;border-right:0.22mm solid #000;border-top:0;border-bottom:0.22mm solid #000;background:#e6e6e6;text-align:center;vertical-align:middle;white-space:pre-wrap;font-size:5.04pt"><span class="pds-label">HIGHEST LEVEL/                     UNITS EARNED
 (if not graduated)</span></td>
 <td rowspan="3" style="border-left:0.22mm solid #000;border-right:0.22mm solid #000;border-top:0;border-bottom:0.22mm solid #000;background:#e6e6e6;text-align:center;vertical-align:middle;white-space:pre-wrap;font-size:5.04pt"><span class="pds-label">YEAR GRADUATED     </span></td>
 <td rowspan="3" style="border-left:0.22mm solid #000;border-right:0.55mm solid #000;border-top:0;border-bottom:0.22mm solid #000;background:#e6e6e6;text-align:center;vertical-align:middle;white-space:pre-wrap;font-size:5.04pt"><span class="pds-label">SCHOLARSHIP/ ACADEMIC HONORS RECEIVED</span></td>
@@ -3334,7 +3334,7 @@ Technical/etc) </span></td>
 </tr>
 <tr style="height:9.516mm; --rh:9.516mm">
 <td style="border-left:0.55mm solid #000;border-right:0;border-top:0;border-bottom:0;text-align:left;vertical-align:middle;font-size:5.76pt"></td>
-<td colspan="3" style="border-left:0.55mm solid #000;border-right:0.55mm solid #000;border-top:0.55mm solid #000;border-bottom:0;background:#e6e6e6;text-align:left;vertical-align:middle;white-space:pre-wrap;font-size:5.04pt"><span class="pds-label">Government Issued ID (i.e.Passport, GSIS, SSS, PRC, Driver&#x27;s License, etc.)                               
+<td colspan="3" style="border-left:0.55mm solid #000;border-right:0.55mm solid #000;border-top:0.55mm solid #000;border-bottom:0;background:#e6e6e6;text-align:left;vertical-align:middle;white-space:pre-wrap;font-size:5.04pt"><span class="pds-label">Government Issued ID (i.e.Passport, GSIS, SSS, PRC, Driver&#x27;s License, etc.)
 PLEASE INDICATE ID Number and Date of Issuance</span></td>
 
 
@@ -3950,29 +3950,29 @@ document.addEventListener('DOMContentLoaded', async () => {
 });
 </script>
         </div>
-        @if($isHrPreview)
+        @if($isHrPreview && $pendingPdsReviewCount > 0)
             <div class="mx-auto mt-4 max-w-[780px] rounded-xl border border-slate-200 bg-white p-4 font-sans shadow-sm print:hidden">
                 <div class="flex flex-col gap-2 border-b border-slate-100 pb-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                        <p class="text-[10px] font-black uppercase tracking-widest text-blue-800">Current Review Stage</p>
+                        <p class="text-[10px] font-black uppercase tracking-widest text-blue-800">To Review</p>
                         <h2 class="mt-1 text-lg font-black tracking-tight text-slate-900">Verify Personal Data Sheet</h2>
                     </div>
                     <span class="inline-flex w-fit items-center rounded-full border border-amber-100 bg-amber-50 px-3 py-1.5 text-[10px] font-black uppercase tracking-widest text-amber-700">
-                        {{ $pendingPdsReviewCount }} pending section{{ $pendingPdsReviewCount === 1 ? '' : 's' }}
+                        {{ $pendingPdsReviewCount }} section{{ $pendingPdsReviewCount === 1 ? '' : 's' }} to review
                     </span>
                 </div>
 
                 <div class="pt-3">
-                    <label for="pds_review_remarks" class="block text-[11px] font-black uppercase tracking-widest text-slate-600">Remarks / Notes</label>
-                    <textarea id="pds_review_remarks" rows="3" placeholder="Enter remarks or notes here..." class="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"></textarea>
-                    <p class="mt-1.5 text-xs font-medium text-slate-400">Remarks are required when rejecting the PDS update.</p>
+
+                    <textarea data-review-remarks hidden id="pds_review_remarks" rows="3" placeholder="Enter remarks or notes here..." class="mt-2 w-full rounded-xl border border-slate-300 px-3 py-2 text-sm font-semibold text-slate-700 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"></textarea>
+
 
                     <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-                        <button type="button" onclick="submitPdsReview('reject')" class="inline-flex min-w-44 items-center justify-center rounded-xl border border-red-300 bg-white px-6 py-3 text-xs font-black uppercase tracking-widest text-red-600 transition hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-300 focus:ring-offset-2">
+                        <button data-review-action="reject" data-review-source="#pds_review_remarks" type="button" onclick="submitPdsReview('reject')" class="inline-flex min-w-44 items-center justify-center rounded-xl border border-red-300 bg-white px-6 py-3 text-xs font-black uppercase tracking-widest text-red-600 transition hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-300 focus:ring-offset-2">
                             <i class="fa-solid fa-xmark mr-2"></i>
                             Reject Request
                         </button>
-                        <button type="button" onclick="submitPdsReview('approve')" class="inline-flex min-w-44 items-center justify-center rounded-xl bg-indigo-600 px-6 py-3 text-xs font-black uppercase tracking-widest text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2">
+                        <button data-approval-question="Verify this PDS?" data-approval-label="Verify" data-review-action="approve" data-review-source="#pds_review_remarks" type="button" onclick="submitPdsReview('approve')" class="inline-flex min-w-44 items-center justify-center rounded-xl bg-indigo-600 px-6 py-3 text-xs font-black uppercase tracking-widest text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2">
                             <i class="fa-solid fa-check mr-2"></i>
                             Verify Request
                         </button>
@@ -3982,16 +3982,27 @@ document.addEventListener('DOMContentLoaded', async () => {
                 <form id="pds_approve_form" action="{{ route('pds-reviews.approve-all', $employee) }}" method="POST" class="hidden">
                     @csrf
                     <input type="hidden" name="remarks">
+                    <input type="hidden" name="year" value="{{ $selectedYear ?? request('year', now()->year) }}">
                 </form>
                 <form id="pds_reject_form" action="{{ route('pds-reviews.reject-all', $employee) }}" method="POST" class="hidden">
                     @csrf
                     <input type="hidden" name="remarks">
+                    <input type="hidden" name="year" value="{{ $selectedYear ?? request('year', now()->year) }}">
                 </form>
             </div>
         @endif
+        @unless($isEmbeddedPreview)
+            <div class="mx-auto max-w-[780px] print:hidden">
+                <x-pds-hr-remarks :reviews="$employee->pdsSectionReviews" />
+            </div>
+        @endunless
     </div>
 </div>
 @unless($isEmbeddedPreview)
 </x-app-layout>
 @endunless
 
+
+<x-rejection-dialog />
+
+<x-approval-confirmation />

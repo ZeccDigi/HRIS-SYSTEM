@@ -12,7 +12,7 @@
                 <div class="flex flex-wrap items-center justify-center {{ $compact ? 'gap-3 sm:gap-4' : 'gap-4 sm:gap-6' }}">
                     <template x-for="(stage, index) in selectedApproval.stages" :key="stage.label">
                         <div class="inline-flex items-center {{ $compact ? 'gap-2.5 sm:gap-3' : 'gap-3 sm:gap-5' }}">
-                            <div class="inline-flex items-center {{ $compact ? 'gap-2' : 'gap-3' }}" :title="stage.label + ': ' + stage.status">
+                            <div class="inline-flex items-center {{ $compact ? 'gap-2' : 'gap-3' }}" :title="stage.label + ': ' + (stage.status === 'pending' && @js(strtolower(auth()->user()->role ?? '') !== 'employee') ? 'To Review' : stage.status)">
                                 <span class="{{ $compact ? 'h-3 w-3' : 'h-4 w-4' }} rounded-full" :class="stage.status === 'approved' ? 'bg-green-500' : (stage.status === 'rejected' ? 'bg-red-500' : 'bg-gray-300')"></span>
                                 <span class="{{ $compact ? 'text-xs sm:text-sm' : 'text-sm sm:text-base' }} font-bold text-gray-600" x-text="stage.label"></span>
                             </div>

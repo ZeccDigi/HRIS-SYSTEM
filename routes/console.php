@@ -15,3 +15,7 @@ Schedule::command('reports:capture-snapshots --month='.now()->subMonth()->format
 Schedule::command('activity:prune-visits')
     ->dailyAt('01:30')
     ->withoutOverlapping();
+
+Schedule::command('system:backup --type=full --prune')
+    ->dailyAt('02:00')
+    ->withoutOverlapping();

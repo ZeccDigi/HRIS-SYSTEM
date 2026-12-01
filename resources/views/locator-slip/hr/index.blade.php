@@ -33,7 +33,7 @@
                                         @if(Str::contains($slip->status, 'pending')) border border-orange-100 bg-orange-50 text-orange-700 @endif
                                         @if($slip->status == 'approved by chief') bg-blue-500 text-white @endif
                                     ">
-                                        {{ ucfirst($slip->status) }}
+                                        <span class="whitespace-nowrap">{{ $slip->status === 'pending' ? 'To Review' : ucfirst($slip->status) }}</span>
                                     </span>
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm font-medium" onclick="event.stopPropagation()">

@@ -1,11 +1,12 @@
-@props(['historyUrl' => null, 'eventName' => 'open-credit-history', 'historyYear' => null, 'unit' => 'Days', 'precision' => 3, 'historyId' => 'credit-history', 'alwaysOpen' => false, 'yearOptions' => []])
+@props(['historyUrl' => null, 'eventName' => 'open-credit-history', 'historyYear' => null, 'unit' => 'Days', 'precision' => 3, 'historyId' => 'credit-history', 'alwaysOpen' => false, 'yearOptions' => [], 'searchEvent' => null])
 <div x-data="{
-    historyYear: @js($historyYear),
+    historyYear: @js($historyYear), search: '',
     open: false, loading: false, error: '', name: '', typeId: null,
     rows: [], page: 1, lastPage: 1, total: 0, sequence: 0,
     async load(page = 1) {
         const token = ++this.sequence; this.loading = true; this.error = '';
         const url = new URL(@js($historyUrl ?? route('leaves.credit-history')));
+        if (this.search) url.searchParams.set('search', this.search);
         url.searchParams.set('leave_type_id', this.typeId); url.searchParams.set('year', this.historyYear ?? this.year); url.searchParams.set('page', page);
         try {
             const response = await fetch(url, {headers: {'Accept': 'application/json'}});
@@ -19,7 +20,7 @@
     show(detail) { if (this.open && this.typeId === detail.id && (!detail.year || this.historyYear === detail.year)) return this.close(); if (detail.year) this.historyYear = detail.year; this.name = detail.name; this.typeId = detail.id; this.rows = []; this.open = true; this.load(); },
     close() { if (@js($alwaysOpen)) return; this.open = false; this.sequence++; this.loading = false; },
     days(value) { return value === null ? '--' : Number(value).toFixed({{ $precision }}); }
-}" x-init="@if($alwaysOpen) name = 'COC'; typeId = 0; open = true; load(); @endif" x-on:{{ $eventName }}.window="show($event.detail)">
+}" x-init="@if($alwaysOpen) name = 'COC'; typeId = 0; open = true; load(); @endif" x-on:{{ $eventName }}.window="show($event.detail)" @if($searchEvent) x-on:{{ $searchEvent }}.window="search = $event.detail.search; load(1)" @endif>
         <div x-show="open" x-cloak style="display:none" class="mt-4" @keydown.escape.window="close()" @click.outside="if (!$event.target.closest('[data-credit-history-trigger]')) close()">
             <section class="w-full overflow-hidden rounded-xl border border-slate-200 bg-white" aria-labelledby="{{ $historyId }}-title">
                 <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-3 py-2">

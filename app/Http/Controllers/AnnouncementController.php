@@ -210,7 +210,7 @@ class AnnouncementController extends Controller
             'content' => 'required|string',
             'is_published' => 'boolean',
             'tags' => 'nullable|string|max:255',
-            'attachment' => 'nullable|file|mimes:pdf|max:5120',
+            'attachment' => 'nullable|file|mimes:pdf|max:20480',
         ]);
 
         if ($request->hasFile('attachment')) {
@@ -291,7 +291,7 @@ class AnnouncementController extends Controller
             'content' => 'required|string',
             'is_published' => 'boolean',
             'tags' => 'nullable|string|max:255',
-            'attachment' => 'nullable|file|mimes:pdf|max:5120',
+            'attachment' => 'nullable|file|mimes:pdf|max:20480',
         ]);
 
         $was_published = $announcement->is_published;

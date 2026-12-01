@@ -66,7 +66,7 @@
                                         <div class="min-w-0">
                                             <span x-show="!fileName" class="text-sm font-bold text-gray-500">{{ __('Attach PDF File') }}</span>
                                             <span x-show="fileName" x-text="fileName" class="block text-sm font-bold text-indigo-700 truncate max-w-xs"></span>
-                                            <p class="text-xs text-gray-400">{{ __('PDF file only (Max 5MB)') }}</p>
+                                            <p class="text-xs text-gray-400">{{ __('PDF file only (Max 20MB)') }}</p>
                                         </div>
                                     </div>
 

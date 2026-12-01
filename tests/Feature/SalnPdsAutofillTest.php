@@ -25,11 +25,11 @@ test('SALN autofills PDS identity and spouse information and saves comma formatt
     $this->get(route('salns.index'))->assertOk()->assertSee('1,000,000.25');
 });
 
-test('PDS salary accepts commas and work end date is optional', function () {
+test('PDS salary accepts commas and an explicitly not applicable work end date', function () {
     \Illuminate\Support\Facades\Notification::fake();
     $user = User::factory()->create(['must_change_password' => false]);
     $employee = Employee::factory()->for($user)->create(['account_role' => 'employee']);
-    $this->actingAs($user)->put(route('pds.update'), ['work_experience' => [['date_from' => '2025-01-01', 'date_to' => '', 'position_title' => 'Officer', 'company' => 'DMW', 'monthly_salary' => '31,705.00', 'is_gov_service' => 1]]])->assertSessionHasNoErrors();
+    $this->actingAs($user)->put(route('pds.update'), completePdsRequest($employee, ['work_experience' => [['date_from' => '2025-01-01', 'date_to' => '', 'position_title' => 'Officer', 'company' => 'DMW', 'monthly_salary' => '31,705.00', 'is_gov_service' => 1]]]))->assertSessionHasNoErrors();
     $row = $employee->pdsWorkExperiences()->firstOrFail();
     expect((float) $row->monthly_salary)->toBe(31705.0)->and($row->date_to)->toBeNull();
 });

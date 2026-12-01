@@ -29,7 +29,7 @@ COPY deploy/apache.conf /etc/apache2/sites-available/000-default.conf
 COPY deploy/php.ini /usr/local/etc/php/conf.d/hris.ini
 COPY deploy/start.sh /usr/local/bin/start-hris
 RUN chmod +x /usr/local/bin/start-hris \
-    && mkdir -p storage/app/private/documents storage/app/private/signatures storage/app/public storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache public/uploads \
+    && mkdir -p storage/app/private/backups storage/app/private/documents storage/app/private/signatures storage/app/public storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs bootstrap/cache public/uploads \
     && chown -R www-data:www-data storage bootstrap/cache public/uploads
 ENV APP_ENV=production APP_DEBUG=false LOG_CHANNEL=stderr PDF_BROWSER_PATH=/usr/bin/chromium
 EXPOSE 10000

@@ -90,7 +90,7 @@ class LeaveApplicationController extends Controller
         $perPage = $this->perPage($request);
 
         $query = LeaveRequest::with(['employee', 'leaveType'])
-            ->when(in_array($status, ['pending', 'approved', 'rejected', 'cancelled'], true), fn ($query) => $query->where('status', $status));
+            ->when(in_array($status, ['pending', 'approved', 'rejected', 'returned', 'cancelled'], true), fn ($query) => $query->where('status', $status));
 
         if ($role === 'chief') {
             $this->scopeToChiefDivision($query);
@@ -120,7 +120,7 @@ class LeaveApplicationController extends Controller
         $perPage = $this->perPage($request);
 
         $query = LeaveRequest::with(['employee', 'leaveType'])
-            ->when(in_array($status, ['pending', 'approved', 'rejected', 'cancelled'], true), fn ($query) => $query->where('status', $status));
+            ->when(in_array($status, ['pending', 'approved', 'rejected', 'returned', 'cancelled'], true), fn ($query) => $query->where('status', $status));
 
         if ($role === 'chief') {
             $this->scopeToChiefDivision($query);
@@ -177,6 +177,7 @@ class LeaveApplicationController extends Controller
 
     private function applyFilters($query, string $search, mixed $leaveTypeId): void
     {
+        app(\App\Services\PersonalArchiveService::class)->exclude($query, 'leave');
         $query->where('is_monetization', request()->query('tab') === 'monetization');
         $query
             ->when($search !== '', function ($query) use ($search) {
@@ -279,14 +280,14 @@ class LeaveApplicationController extends Controller
         $isHR = $role === 'hrstaff';
 
         $validated = $request->validate([
-            'status' => 'required|in:approved,rejected',
-            'remarks' => 'nullable|string',
+            'status' => 'required|in:approved,rejected,returned',
+            'remarks' => 'nullable|string|max:2000',
         ]);
 
         // HR certifies leave credits. The Division Chief and Regional Director
         // retain the decision to reject an application.
-        if ($isHR && $validated['status'] !== 'approved') {
-            return redirect()->back()->with('error', __('HR can only verify leave applications. Please add any concern in the remarks.'));
+        if ($isHR && ! in_array($validated['status'], ['approved', 'returned'], true)) {
+            return redirect()->back()->with('error', __('HR can only verify or return leave applications.'));
         }
 
         $remarks = $validated['remarks'] ?? null;
@@ -307,18 +308,25 @@ class LeaveApplicationController extends Controller
                 default => false,
             };
             abort_unless($stageReady, 403, 'This application is not awaiting your decision or has already been completed.');
+            $request->validate(['remarks' => 'required_if:status,rejected,returned|nullable|string|max:2000']);
             if ($leaveApplication->is_monetization) {
                 $employee = Employee::whereKey($leaveApplication->employee_id)->lockForUpdate()->firstOrFail();
                 if ($isHR) {
                     $request->validate(['monetization_verified' => 'required|accepted']);
-                    if ($leaveApplication->monetization_basis === 'exceptional' && !$leaveApplication->attachment_path) throw \Illuminate\Validation\ValidationException::withMessages(['monetization' => 'A supporting letter is required for exceptional monetization.']);
+                    if (app(\App\Services\LeaveMonetizationService::class)->requiresAttachment($leaveApplication->monetization_basis) && !$leaveApplication->attachment_path) throw \Illuminate\Validation\ValidationException::withMessages(['monetization' => 'A supporting letter is required for this monetization option.']);
                     $available = app(\App\Services\LeaveMonetizationService::class)->validateCredits($employee, $leaveApplication->leaveType, $leaveApplication->toArray(), $leaveApplication->date_filed->year, $leaveApplication->id);
                     $leaveApplication->monetization_credit_before = $available;
                     $leaveApplication->monetization_credit_after = round($available - (float) $leaveApplication->monetization_days, 3);
                     $leaveApplication->monetization_verified_at = now();
                 }
             }
-            if ($validated['status'] === 'rejected') {
+            if ($validated['status'] === 'returned') {
+                abort_unless($isHR, 403);
+                $leaveApplication->status = 'returned';
+                $leaveApplication->hrstaff_status = 'returned';
+                $leaveApplication->approved_by_hrstaff = $employeeId;
+                $leaveApplication->hrstaff_remarks = $remarks;
+            } elseif ($validated['status'] === 'rejected') {
                 $leaveApplication->status = 'rejected';
                 if ($role === 'chief') {
                     $leaveApplication->chief_status = 'rejected';
@@ -365,6 +373,7 @@ class LeaveApplicationController extends Controller
                 $statusText = match ($validated['status']) {
                     'approved' => $role === 'regionaldirector' ? 'Approved' : 'Verified/Recommended',
                     'rejected' => 'Rejected',
+                    'returned' => 'Returned for correction',
                     default => 'Updated',
                 };
                 $leaveApplication->employee->user->notify(new LeaveStatusUpdatedNotification($leaveApplication, $statusText));
@@ -374,6 +383,7 @@ class LeaveApplicationController extends Controller
         $actionVerb = match ($validated['status']) {
             'approved' => $role === 'regionaldirector' ? 'Approved' : 'Verified/Recommended',
             'rejected' => 'Rejected',
+            'returned' => 'Returned for Correction',
             default => 'Updated',
         };
 

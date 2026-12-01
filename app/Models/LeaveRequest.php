@@ -20,6 +20,7 @@ class LeaveRequest extends Model
         'leave_detail',
         'attachment_path',
         'attachment_original_name',
+        'attachments',
         'status',
         'approved_by_chief',
         'chief_status',
@@ -44,9 +45,12 @@ class LeaveRequest extends Model
     {
         return $employee !== null
             && (int) $this->employee_id === (int) $employee->id
-            && $this->status === 'pending'
-            && in_array($this->hrstaff_status, [null, 'pending'], true)
-            && $this->approved_by_hrstaff === null;
+            && (
+                ($this->status === 'pending'
+                    && in_array($this->hrstaff_status, [null, 'pending'], true)
+                    && $this->approved_by_hrstaff === null)
+                || ($this->status === 'returned' && $this->hrstaff_status === 'returned')
+            );
     }
 
     public function employee()
@@ -122,9 +126,40 @@ class LeaveRequest extends Model
      *
      * @return array<string, string>
      */
+    public function allAttachments(): array
+    {
+        $items = [];
+        $seen = [];
+
+        foreach ((array) ($this->attachments ?? []) as $item) {
+            if (! is_array($item) || empty($item['path'])) {
+                continue;
+            }
+            $path = (string) $item['path'];
+            if (isset($seen[$path])) {
+                continue;
+            }
+            $seen[$path] = true;
+            $items[] = [
+                'path' => $path,
+                'name' => (string) ($item['name'] ?? 'Supporting document.pdf'),
+            ];
+        }
+
+        if ($this->attachment_path && ! isset($seen[$this->attachment_path])) {
+            array_unshift($items, [
+                'path' => (string) $this->attachment_path,
+                'name' => (string) ($this->attachment_original_name ?: 'Supporting document.pdf'),
+            ]);
+        }
+
+        return $items;
+    }
+
     protected function casts(): array
     {
         return [
+            'attachments' => 'array',
             'is_monetization' => 'boolean',
             'monetization_days' => 'decimal:3', 'monetization_salary' => 'decimal:2',
             'monetization_amount' => 'decimal:2', 'monetization_factor' => 'decimal:7',

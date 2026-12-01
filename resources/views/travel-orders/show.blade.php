@@ -123,6 +123,10 @@
                 </div>
             </section>
 
+            @foreach($travelOrder->allAttachments() as $taAttachment)
+                <x-supporting-document :path="$taAttachment['path']" :original-name="$taAttachment['name']" />
+            @endforeach
+
             @if($isMyTurn)
                 <section class="mt-6 rounded-3xl border border-gray-100 bg-white p-5 shadow-sm sm:p-7">
                     <div class="mb-5 flex justify-end">
@@ -130,7 +134,7 @@
                             <span class="h-2.5 w-2.5 animate-pulse rounded-full bg-orange-400"></span>
 
                             <span class="text-[10px] font-black uppercase tracking-widest text-orange-600">
-                                {{ __('Your Review Needed') }}
+                                {{ __('To Review') }}
                             </span>
                         </div>
                     </div>
@@ -144,9 +148,13 @@
                         @method('PUT')
 
                         @if($isRecordsOfficer)
-                        {{-- TAR Required Toggle --}}
+                        {{-- TAR Required Toggle & Required Attachments --}}
                         <div class="mb-5 rounded-xl border border-slate-100 bg-slate-50 p-4"
-                             x-data="{ tarRequired: true }">
+                             x-data="{
+                                tarRequired: true,
+                                requiredAttachments: @js(old('tar_attachments', $travelOrder->tar_attachments ?? [])),
+                                otherAttachment: @js(old('tar_other_attachment', $travelOrder->tar_other_attachment ?? ''))
+                             }">
                             <input type="hidden" name="is_tar_required" value="0">
                             <div class="flex items-start gap-3">
                                 <input
@@ -158,30 +166,65 @@
                                     checked
                                     class="mt-0.5 h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
                                 >
-                                <div class="min-w-0">
+                                <div class="min-w-0 flex-1">
                                     <label for="is_tar_required" class="block cursor-pointer text-xs font-black uppercase tracking-widest text-gray-700">
                                         {{ __('TAR Submission Required') }}
                                     </label>
                                     <p class="mt-0.5 text-xs text-gray-400" x-show="tarRequired">
                                         {{ __('Employee must submit a Travel Authority Report within 5 days after travel.') }}
                                     </p>
-                                    <p class="mt-0.5 text-xs font-semibold text-amber-600" x-show="!tarRequired">
+                                    <p class="mt-0.5 text-xs font-semibold text-amber-600" x-show="!tarRequired" x-cloak>
                                         {{ __('TAR submission will NOT be required for this travel authority.') }}
                                     </p>
+
+                                    <div x-show="tarRequired" class="mt-4 border-t border-slate-200/80 pt-3">
+                                        <p class="mb-2 text-[11px] font-black uppercase tracking-wider text-slate-600">
+                                            {{ __('Required TAR Attachments') }}
+                                        </p>
+                                        <div class="grid gap-x-4 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
+                                            @foreach([
+                                                'photo_documentation' => 'Photo documentation',
+                                                'lecture_materials' => 'Lecture material/s',
+                                                'activity_materials' => 'Activity material/s',
+                                                'certificate' => 'Certificate of participation/attendance',
+                                                'program_flow' => 'Program flow',
+                                                'others' => 'Others (specify)',
+                                            ] as $value => $label)
+                                                <label class="flex items-start gap-2 text-xs font-medium text-slate-700">
+                                                    <input
+                                                        type="checkbox"
+                                                        name="tar_attachments[]"
+                                                        value="{{ $value }}"
+                                                        x-model="requiredAttachments"
+                                                        :disabled="!tarRequired"
+                                                        class="mt-0.5 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500"
+                                                    >
+                                                    <span>{{ __($label) }}</span>
+                                                </label>
+                                            @endforeach
+                                        </div>
+                                        <div x-show="requiredAttachments.includes('others')" class="mt-2.5" x-cloak>
+                                            <input
+                                                type="text"
+                                                name="tar_other_attachment"
+                                                x-model="otherAttachment"
+                                                :disabled="!tarRequired || !requiredAttachments.includes('others')"
+                                                :required="tarRequired && requiredAttachments.includes('others')"
+                                                maxlength="255"
+                                                placeholder="{{ __('Specify other required attachment') }}"
+                                                class="block w-full rounded-lg border-slate-300 bg-white text-xs shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                            >
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
                         </div>
                         @endif
 
                         <div>
-                            <label
-                                for="travel_order_remarks"
-                                class="mb-2 block text-xs font-black uppercase tracking-widest text-gray-600"
-                            >
-                                {{ __('Remarks / Notes') }}
-                            </label>
 
-                            <textarea
+
+                            <textarea data-review-remarks hidden
                                 id="travel_order_remarks"
                                 name="remarks"
                                 rows="4"
@@ -190,9 +233,7 @@
                             ></textarea>
 
                             <div class="mt-2 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-                                <p class="text-xs text-gray-400">
-                                    {{ __('Remarks are required when rejecting the travel authority.') }}
-                                </p>
+
 
                                 <span
                                     id="travelOrderRemarksError"
@@ -202,7 +243,7 @@
                         </div>
 
                         <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-                            <button
+                            <button data-review-action="reject"
                                 type="submit"
                                 id="travelOrderRejectButton"
                                 name="status"
@@ -210,10 +251,10 @@
                                 class="inline-flex min-w-48 items-center justify-center rounded-xl border border-red-300 bg-white px-6 py-3 text-xs font-black uppercase tracking-widest text-red-600 transition hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-300 focus:ring-offset-2"
                             >
                                 <i class="fa-solid fa-xmark mr-2"></i>
-                                {{ __('Reject Travel Authority') }}
+                                {{ __('Reject') }}
                             </button>
 
-                            <button
+                            <button data-review-action="approve"
                                 type="submit"
                                 id="travelOrderApproveButton"
                                 name="status"
@@ -223,8 +264,8 @@
                                 <i class="fa-solid fa-check mr-2"></i>
 
                                 {{ $isRecordsOfficer
-                                    ? __('Recommend Travel Authority')
-                                    : __('Approve Travel Authority') }}
+                                    ? __('Recommend')
+                                    : __('Approve') }}
                             </button>
                         </div>
                     </form>
@@ -243,28 +284,18 @@
                     ></div>
 
                     <div class="relative z-10 w-full max-w-xs overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl">
-                        <div class="border-b border-slate-100 px-4 py-3">
+                        <div class="px-5 py-6 text-center">
                             <h2
                                 id="travelApproveConfirmTitle"
                                 class="text-base font-black text-slate-900"
                             ></h2>
-
-                            <p class="mt-0.5 text-xs text-slate-500">
-                                {{ __('ID: :id', ['id' => $travelOrderIdLabel]) }}
-                            </p>
                         </div>
 
-                        <div class="px-4 py-3 text-center">
-                            <p class="whitespace-pre-line text-xs leading-5 text-slate-600">
-                                <span id="travelApproveConfirmDescription"></span>
-                            </p>
-                        </div>
-
-                        <div class="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50 px-4 py-3 sm:flex-row sm:justify-end">
+                        <div class="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50 px-4 py-3 sm:flex-row sm:justify-between">
                             <button
                                 type="button"
                                 id="travelApproveCancelButton"
-                                class="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-[11px] font-black uppercase tracking-widest text-slate-600 transition hover:bg-slate-100"
+                                class="inline-flex items-center justify-center rounded-lg border border-orange-300 bg-white px-3 py-2 text-[11px] font-black uppercase tracking-widest text-orange-600 transition hover:bg-orange-50"
                             >
                                 {{ __('Cancel') }}
                             </button>
@@ -298,7 +329,6 @@
             const rejectButton = document.getElementById('travelOrderRejectButton');
             const approveModal = document.getElementById('travelApproveConfirmModal');
             const approveTitle = document.getElementById('travelApproveConfirmTitle');
-            const approveDescription = document.getElementById('travelApproveConfirmDescription');
             const approveConfirmButton = document.getElementById('travelApproveConfirmButton');
             const approveCancelButton = document.getElementById('travelApproveCancelButton');
             const approveBackdrop = document.getElementById('travelApproveConfirmBackdrop');
@@ -382,7 +412,7 @@
                     return;
                 }
 
-                if ((action === 'approved' || action === 'rejected') && confirmedAction !== action) {
+                if (action === 'approved' && confirmedAction !== action) {
                     event.preventDefault();
                     pendingButton = action === 'approved' ? approveButton : rejectButton;
                     openTravelApproveConfirmModal(action);
@@ -401,12 +431,6 @@
                     approveTitle.textContent = action === 'approved'
                         ? 'Approve this travel authority?'
                         : 'Reject this travel authority?';
-                }
-
-                if (approveDescription) {
-                    approveDescription.textContent = action === 'approved'
-                        ? @js($approveDescription)
-                        : 'Rejecting will mark this request as rejected.';
                 }
 
                 if (approveConfirmButton) {
@@ -460,3 +484,5 @@
         });
     </script>
 </x-app-layout>
+
+<x-rejection-dialog />

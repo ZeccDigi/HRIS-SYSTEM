@@ -14,7 +14,7 @@ return [
     |
     */
 
-    'default' => env('MAIL_MAILER', 'log'),
+    'default' => env('MAIL_MAILER', 'disabled'),
 
     /*
     |--------------------------------------------------------------------------
@@ -36,7 +36,8 @@ return [
     */
 
     'mailers' => [
-        'disabled' => ['transport'=>'disabled'],
+        'disabled' => ['transport' => 'disabled'],
+        'brevo' => ['transport' => 'brevo'],
 
         'smtp' => [
             'transport' => 'smtp',
@@ -46,7 +47,7 @@ return [
             'port' => env('MAIL_PORT', 2525),
             'username' => env('MAIL_USERNAME'),
             'password' => env('MAIL_PASSWORD'),
-            'timeout' => null,
+            'timeout' => (int) env('MAIL_TIMEOUT', 15),
             'local_domain' => env('MAIL_EHLO_DOMAIN', parse_url((string) env('APP_URL', 'http://localhost'), PHP_URL_HOST)),
         ],
 
@@ -83,9 +84,7 @@ return [
         'failover' => [
             'transport' => 'failover',
             'mailers' => [
-        'disabled' => ['transport'=>'disabled'],
                 'smtp',
-                'log',
             ],
             'retry_after' => 60,
         ],
@@ -93,7 +92,6 @@ return [
         'roundrobin' => [
             'transport' => 'roundrobin',
             'mailers' => [
-        'disabled' => ['transport'=>'disabled'],
                 'ses',
                 'postmark',
             ],

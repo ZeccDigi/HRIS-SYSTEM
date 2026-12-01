@@ -66,7 +66,28 @@ Route::middleware(['auth', 'account.active', 'approved', 'password.changed'])->g
     Route::get('employees/{employee}/leave-credit-history', [\App\Http\Controllers\CreditHistoryController::class, 'leave'])->name('employees.leave-credit-history')->middleware('role:ADMIN,HRSTAFF');
     Route::get('employees/{employee}/coc-credit-history', [\App\Http\Controllers\CreditHistoryController::class, 'employeeCoc'])->name('employees.coc-credit-history')->middleware('role:ADMIN,HRSTAFF');
     Route::get('my-coc-credit-history', [\App\Http\Controllers\CreditHistoryController::class, 'myCoc'])->name('my-cto.credit-history');
+    Route::middleware('role:EMPLOYEE')->group(function () {
+        Route::get('/core-time', [\App\Http\Controllers\CoreTimeRequestController::class, 'index'])->name('core-time.index');
+        Route::post('/core-time', [\App\Http\Controllers\CoreTimeRequestController::class, 'store'])->name('core-time.store');
+        Route::get('/core-time/{coreTimeRequest}', [\App\Http\Controllers\CoreTimeRequestController::class, 'show'])->name('core-time.show');
+        Route::put('/core-time/{coreTimeRequest}', [\App\Http\Controllers\CoreTimeRequestController::class, 'update'])->name('core-time.update');
+    });
+    Route::middleware('role:ADMIN,HRSTAFF')->group(function () {
+        Route::get('/hr/documents', [\App\Http\Controllers\DocumentRequestController::class, 'index'])->name('hr.documents.index');
+        Route::get('/hr/saln', [\App\Http\Controllers\DocumentRequestController::class, 'salnIndex'])->name('hr.saln.index');
+        Route::get('/hr/core-time', [\App\Http\Controllers\CoreTimeRequestController::class, 'manageIndex'])->name('hr.core-time.index');
+        Route::get('/hr/core-time/{coreTimeRequest}', [\App\Http\Controllers\CoreTimeRequestController::class, 'manageShow'])->name('hr.core-time.show');
+        Route::patch('/hr/core-time/{coreTimeRequest}', [\App\Http\Controllers\CoreTimeRequestController::class, 'review'])->name('hr.core-time.review');
+    });
     Route::patch('employees/{employee}/core-time', [EmployeeController::class, 'updateCoreTime'])->name('employees.core-time.update')->middleware('role:ADMIN,HRSTAFF');
+    Route::prefix('employees/bulk-import')->name('employees.bulk.')->middleware('role:ADMIN,HRSTAFF')->group(function () {
+        Route::get('/', [\App\Http\Controllers\BulkEmployeeImportController::class, 'index'])->name('index');
+        Route::get('/template', [\App\Http\Controllers\BulkEmployeeImportController::class, 'template'])->name('template');
+        Route::post('/preview', [\App\Http\Controllers\BulkEmployeeImportController::class, 'preview'])->name('preview')->middleware('throttle:10,1')->block(120, 10);
+        Route::post('/map', [\App\Http\Controllers\BulkEmployeeImportController::class, 'map'])->name('map')->block(120, 10);
+        Route::post('/review', [\App\Http\Controllers\BulkEmployeeImportController::class, 'review'])->name('review')->block(120, 10);
+        Route::post('/confirm', [\App\Http\Controllers\BulkEmployeeImportController::class, 'store'])->name('store')->block(120, 10);
+    });
     Route::resource('employees', EmployeeController::class)->middleware('role:ADMIN,HRSTAFF,REGIONALDIRECTOR');
 
     Route::get('reports/print', [ReportController::class, 'print'])->name('reports.print')->middleware('role:ADMIN,HRSTAFF');
@@ -75,23 +96,50 @@ Route::middleware(['auth', 'account.active', 'approved', 'password.changed'])->g
     // Audit Log Routes
     Route::get('audit-logs/login', [AuditLogController::class, 'login'])->name('audit-logs.login')->middleware('role:ADMIN,HRSTAFF');
     Route::get('audit-logs/activity', [AuditLogController::class, 'activity'])->name('audit-logs.activity')->middleware('role:ADMIN,HRSTAFF');
+    Route::middleware('role:CHIEF,REGIONALDIRECTOR,RECORDOFFICER')->group(function () {
+        Route::get('my-archive', [\App\Http\Controllers\PersonalArchiveController::class, 'index'])->name('personal-archive.index');
+        Route::post('my-archive/{category}/{record}', [\App\Http\Controllers\PersonalArchiveController::class, 'store'])->name('personal-archive.store')->whereNumber('record');
+        Route::delete('my-archive/{category}/{record}', [\App\Http\Controllers\PersonalArchiveController::class, 'restore'])->name('personal-archive.restore')->whereNumber('record');
+    });
     Route::get('archive', [\App\Http\Controllers\ArchiveController::class, 'index'])->name('archive.index')->middleware('role:ADMIN,HRSTAFF');
     Route::patch('archive/{category}/{record}/restore', [\App\Http\Controllers\ArchiveController::class, 'restore'])->name('archive.restore')->middleware('role:ADMIN,HRSTAFF')->whereNumber('record');
+    Route::get('archive/retention', [\App\Http\Controllers\ArchiveController::class, 'retention'])->name('archive.retention')->middleware('role:ADMIN');
+    Route::patch('archive/{category}/{record}/retention', [\App\Http\Controllers\ArchiveController::class, 'updateRetention'])->name('archive.retention.update')->middleware('role:ADMIN')->whereNumber('record');
+    Route::delete('archive/{category}/{record}/dispose', [\App\Http\Controllers\ArchiveController::class, 'dispose'])->name('archive.retention.dispose')->middleware('role:ADMIN')->whereNumber('record');
 
-    Route::resource('leave-types', LeaveTypeController::class)->middleware('role:ADMIN,HRSTAFF,REGIONALDIRECTOR');
-    Route::resource('holidays', HolidayController::class)->middleware('role:ADMIN,HRSTAFF,REGIONALDIRECTOR');
+    // System Backup Routes (Admin-only)
+    Route::middleware('role:ADMIN')->prefix('backups')->name('backups.')->group(function () {
+        Route::get('/', [\App\Http\Controllers\BackupController::class, 'index'])->name('index');
+        Route::post('/', [\App\Http\Controllers\BackupController::class, 'store'])->name('store');
+        Route::get('/{backup}/download', [\App\Http\Controllers\BackupController::class, 'download'])->name('download')->whereNumber('backup');
+        Route::post('/{backup}/verify', [\App\Http\Controllers\BackupController::class, 'verify'])->name('verify')->whereNumber('backup');
+        Route::delete('/{backup}', [\App\Http\Controllers\BackupController::class, 'destroy'])->name('destroy')->whereNumber('backup');
+    });
+
+    Route::resource('leave-types', LeaveTypeController::class)->middleware('role:ADMIN,HRSTAFF');
+    Route::resource('holidays', HolidayController::class)->middleware('role:ADMIN,HRSTAFF');
 
     Route::get('/kiosk-devices', [\App\Http\Controllers\KioskDeviceController::class, 'index'])->name('kiosk-devices.index')->middleware('role:ADMIN,HRSTAFF');
     Route::post('/kiosk-devices', [\App\Http\Controllers\KioskDeviceController::class, 'store'])->name('kiosk-devices.store')->middleware(['role:ADMIN,HRSTAFF','throttle:10,1']);
+    Route::post('/kiosk-devices/sync-all', [\App\Http\Controllers\KioskDeviceController::class, 'syncAll'])->name('kiosk-devices.sync-all')->middleware('role:ADMIN,HRSTAFF');
+    Route::post('/kiosk-devices/{device}/sync', [\App\Http\Controllers\KioskDeviceController::class, 'sync'])->name('kiosk-devices.sync')->middleware('role:ADMIN,HRSTAFF')->whereNumber('device');
     Route::post('/kiosk-devices/{device}/revoke', [\App\Http\Controllers\KioskDeviceController::class, 'revoke'])->name('kiosk-devices.revoke')->middleware('role:ADMIN,HRSTAFF')->whereNumber('device');
+    Route::delete('/kiosk-devices/{device}', [\App\Http\Controllers\KioskDeviceController::class, 'destroy'])->name('kiosk-devices.destroy')->middleware('role:ADMIN,HRSTAFF')->whereNumber('device');
 
-    Route::get('/utilities', [UtilityController::class, 'index'])->name('utilities.index')->middleware('role:ADMIN,HRSTAFF,REGIONALDIRECTOR');
+    Route::get('/utilities', [UtilityController::class, 'index'])->name('utilities.index')->middleware('role:ADMIN,HRSTAFF');
+    Route::post('/utilities/monetization', [UtilityController::class, 'saveMonetizationSettings'])->name('utilities.monetization.update')->middleware('role:ADMIN,HRSTAFF');
     Route::delete('/utilities/salary-rates/{salaryRate}', [UtilityController::class, 'destroySalaryRate'])->name('utilities.salary-rates.destroy')->middleware('role:ADMIN,HRSTAFF');
+    Route::middleware('role:ADMIN,HRSTAFF')->prefix('utilities/salary-rates/import')->name('utilities.salary-rates.import.')->group(function () {
+        Route::post('/preview', [\App\Http\Controllers\SalaryRateImportController::class, 'preview'])->name('preview');
+        Route::get('/', [\App\Http\Controllers\SalaryRateImportController::class, 'show'])->name('show');
+        Route::post('/review', [\App\Http\Controllers\SalaryRateImportController::class, 'review'])->name('review');
+        Route::delete('/preview', [\App\Http\Controllers\SalaryRateImportController::class, 'cancel'])->name('cancel');
+    });
     Route::post('/utilities/salary-rates', [UtilityController::class, 'saveSalaryRate'])->name('utilities.salary-rates.store')->middleware('role:ADMIN,HRSTAFF');
     Route::put('/utilities/salary-rates/{salaryRate}', [UtilityController::class, 'saveSalaryRate'])->name('utilities.salary-rates.update')->middleware('role:ADMIN,HRSTAFF');
-    Route::post('/utilities/options', [UtilityController::class, 'storeOption'])->name('utilities.options.store')->middleware('role:ADMIN,HRSTAFF,REGIONALDIRECTOR');
-    Route::put('/utilities/options/{utilityOption}', [UtilityController::class, 'updateOption'])->name('utilities.options.update')->middleware('role:ADMIN,HRSTAFF,REGIONALDIRECTOR');
-    Route::delete('/utilities/options/{utilityOption}', [UtilityController::class, 'destroyOption'])->name('utilities.options.destroy')->middleware('role:ADMIN,HRSTAFF,REGIONALDIRECTOR');
+    Route::post('/utilities/options', [UtilityController::class, 'storeOption'])->name('utilities.options.store')->middleware('role:ADMIN,HRSTAFF');
+    Route::put('/utilities/options/{utilityOption}', [UtilityController::class, 'updateOption'])->name('utilities.options.update')->middleware('role:ADMIN,HRSTAFF');
+    Route::delete('/utilities/options/{utilityOption}', [UtilityController::class, 'destroyOption'])->name('utilities.options.destroy')->middleware('role:ADMIN,HRSTAFF');
 
     Route::resource('leaves', MyLeaveController::class);
     Route::get('leaves/{leaf}/print', [MyLeaveController::class, 'print'])->name('leaves.print');

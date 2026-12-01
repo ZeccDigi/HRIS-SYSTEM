@@ -282,3 +282,15 @@ test('approved locator slip without a confirmed OUT QR scan leaves the DTR blank
 
     expect($events->has($employee->id . '|2026-11-13'))->toBeFalse();
 });
+
+
+test('DTR document remarks show approved leave travel and CTO without ordinary status labels', function () {
+    $method = new ReflectionMethod(DtrController::class, 'addAttendanceEvent');
+    $events = collect();
+    $controller = new DtrController;
+    foreach ([['LR-2026-0001', 'Leave', 'Leave'], ['TA-001', 'TA', 'Travel Authority'], ['Use CTO', 'CTO-001', 'Compensatory Time Off'], ['present', 'Present', ''], ['absent', 'Absent', ''], ['Weekend', 'Weekend', '']] as $index => [$status, $remark, $expected]) {
+        $date = '2026-11-'.(10 + $index);
+        $method->invoke($controller, $events, 1, $date, $status, $remark, 'reference');
+        expect($events->get('1|'.$date)['document_remarks'])->toBe($expected);
+    }
+});

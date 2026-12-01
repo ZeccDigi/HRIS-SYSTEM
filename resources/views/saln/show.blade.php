@@ -18,7 +18,7 @@
         $reviewLabel = match ($reviewStatus) {
             'approved' => 'Approved',
             'returned' => 'Returned for Update',
-            'pending' => 'Pending Review',
+            'pending' => $canReviewSaln ? 'To Review' : 'Pending Review',
             default => 'Not Submitted',
         };
     @endphp
@@ -32,9 +32,7 @@
                             <h2 class="text-lg font-extrabold tracking-tight text-slate-900">Statement of Assets, Liabilities, and Net Worth</h2>
                             <span class="inline-flex rounded-full border px-3 py-1 text-[10px] font-black uppercase tracking-widest {{ $reviewBadgeClass }}">{{ $reviewLabel }}</span>
                         </div>
-                        @if($reviewStatus === 'returned' && $saln->review_remarks)
-                            <p class="mt-2 max-w-2xl rounded-lg border border-rose-100 bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700">{{ $saln->review_remarks }}</p>
-                        @endif
+
                     </div>
                     @if($canManageSaln)
                         <form method="GET" action="{{ route('salns.index') }}" class="flex items-center gap-2">
@@ -94,6 +92,9 @@
                     <input type="hidden" name="review_status" value="returned">
                     <input type="hidden" name="review_remarks" id="saln_reject_remarks">
                 </form>
+            @endif
+            @if($reviewStatus === 'returned')
+                <x-approver-remarks :reviews="[['label' => 'HR Staff', 'comment' => $saln->review_remarks]]" />
             @endif
         </div>
     </div>

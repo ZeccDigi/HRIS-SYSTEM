@@ -263,6 +263,60 @@ class DashboardController extends Controller
             ],
         ]);
 
+        $travelQuery = TravelOrder::with('employee')->where('status', 'pending');
+        if ($role === 'regionaldirector') {
+            $travelQuery->where('recordofficer_status', 'approved')->where('rd_status', 'pending');
+        } else {
+            $travelQuery->where(fn ($query) => $query->whereNull('recordofficer_status')->orWhere('recordofficer_status', 'pending'));
+        }
+        $travelSource = [
+            'label' => 'TA',
+            'route' => route('hr.travel-orders.index', ['tab' => 'pending']),
+            'query' => $travelQuery,
+            'title' => fn (TravelOrder $order) => 'Travel Authority',
+            'date' => fn (TravelOrder $order) => $order->created_at?->format('M d, Y'),
+        ];
+
+        if ($role === 'chief') {
+            $tarQuery = TravelOrder::with('employee')->where('tar_status', 'submitted')
+                ->where('tar_review_status', 'pending_chief');
+            $locatorQuery = LocatorSlip::with('employee')->where('status', 'pending');
+            $this->scopeToCurrentUserDivision($tarQuery);
+            $this->scopeToCurrentUserDivision($locatorQuery);
+            $approvalSources = $approvalSources->whereIn('label', ['Leave', 'CTO'])->values()
+                ->concat([
+                    [
+                        'label' => 'TAR',
+                        'route' => route('hr.travel-orders.index', ['tab' => 'reports']),
+                        'query' => $tarQuery,
+                        'title' => fn (TravelOrder $order) => 'Travel Authority Report',
+                        'date' => fn (TravelOrder $order) => $order->updated_at?->format('M d, Y'),
+                    ],
+                    [
+                        'label' => 'Locator Slip',
+                        'route' => route('hr.locator-slips.index', ['tab' => 'pending']),
+                        'query' => $locatorQuery,
+                        'title' => fn (LocatorSlip $slip) => 'Locator Slip',
+                        'date' => fn (LocatorSlip $slip) => $slip->created_at?->format('M d, Y'),
+                    ],
+                ]);
+        } elseif ($role === 'regionaldirector') {
+            $approvalSources = collect([
+                $approvalSources->firstWhere('label', 'Leave'),
+                $travelSource,
+                $approvalSources->firstWhere('label', 'CTO'),
+            ]);
+        } elseif ($role === 'recordofficer') {
+            $approvalSources = collect([$travelSource]);
+        }
+
+        foreach ($approvalSources as $source) {
+            $category = match ($source['label']) {
+                'Leave' => 'leave', 'CTO' => 'cto', 'TA', 'TAR' => 'travel-orders', 'Locator Slip' => 'locator-slips', default => null,
+            };
+            if ($category) app(\App\Services\PersonalArchiveService::class)->exclude($source['query'], $category);
+        }
+
         $approvalCounts = $approvalSources->map(function ($source) {
             return [
                 'label' => $source['label'],
@@ -272,7 +326,7 @@ class DashboardController extends Controller
         });
 
         $latestApprovals = $approvalSources
-            ->map(function ($source) use ($role) {
+            ->map(function ($source) {
                 $record = (clone $source['query'])->latest()->first();
                 $isFallback = false;
 
@@ -282,10 +336,9 @@ class DashboardController extends Controller
                 }
 
                 if (! $record) {
-                    if (! in_array($role, ['admin', 'hrstaff'], true)) return null;
                     return [
                         'label' => $source['label'],
-                        'title' => 'No pending records',
+                        'title' => 'No records to review',
                         'employee' => '',
                         'date' => '',
                         'url' => is_string($source['route']) ? $source['route'] : route('employees.index'),

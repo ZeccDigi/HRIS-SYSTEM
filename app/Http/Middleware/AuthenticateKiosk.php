@@ -14,7 +14,7 @@ class AuthenticateKiosk
         if (! $token || strlen($token) > 200) {
             return response()->json(['success' => false, 'message' => 'A valid kiosk key is required.'], 401);
         }
-        $device = DB::table('kiosk_devices')->where('token_hash', hash('sha256', $token))->whereNull('revoked_at')->first();
+        $device = DB::table('kiosk_devices')->where('token_hash', hash('sha256', $token))->whereNull('revoked_at')->whereNull('deleted_at')->first();
         if (! $device) {
             return response()->json(['success' => false, 'message' => 'The kiosk key is invalid or revoked.'], 401);
         }

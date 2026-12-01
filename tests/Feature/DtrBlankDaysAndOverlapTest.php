@@ -33,10 +33,10 @@ test('holidays hide attendance values while weekend punches remain visible witho
     $expectedHolidayCells[7] = '8.00';
     expect($holidayCells)->toBe($expectedHolidayCells);
     expect(array_slice(dtrScreenCells($response->getContent(), 19), 2))->toBe(array_fill(0, 12, ''));
-    $expectedWeekend = array_fill(0, 11, '');
+    $expectedWeekend = array_fill(0, 12, '');
     $expectedWeekend[0] = '07:03 AM';
-    expect(array_slice(dtrScreenCells($response->getContent(), 21), 2, 11))->toBe($expectedWeekend)
-        ->and(dtrScreenCells($response->getContent(), 21)[13])->toBe('Weekend');
+    expect(array_slice(dtrScreenCells($response->getContent(), 21), 2, 12))->toBe($expectedWeekend)
+        ->and(dtrScreenCells($response->getContent(), 21))->toHaveCount(14);
     expect($response->viewData('dtrRecords')->pluck('date')->all())->toBe(['2026-11-21']);
     $this->get(route('my-dtr.print', ['month' => 11, 'year' => 2026]))->assertOk()->assertHeader('content-type', 'application/pdf');
     $this->assertDatabaseCount('dtr_records', 3);
@@ -53,6 +53,6 @@ test('overlapping approved applications hide references keep actual punches and 
     $response = $this->actingAs($user)->get(route('my-dtr.index', ['month' => 11, 'year' => 2026]))->assertOk()
         ->assertDontSee('TA-OVERLAP')->assertDontSee(sprintf('LR-2026-%04d', $leave->id));
     $cells = dtrScreenCells($response->getContent(), 20);
-    expect($cells[2])->toBe('08:31 AM')->and(array_slice($cells, 3, 3))->toBe(['', '', ''])->and($cells[9])->toBe('8.00');
+    expect($cells[2])->toBe('08:31 AM')->and(array_slice($cells, 3, 3))->toBe(['', '', ''])->and($cells[9])->toBe('8.00')->and($cells[13])->toBe('Leave, Travel Authority');
 });
 

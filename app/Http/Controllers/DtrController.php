@@ -211,6 +211,7 @@ class DtrController extends Controller
                     'remarks' => $remarks,
                     'approved_absence' => $approvedEvent !== null,
                     'slot_labels' => $approvedEvent['slot_labels'] ?? [],
+                    'document_remarks' => $approvedEvent['document_remarks'] ?? '',
                     'hours_worked' => $hoursWorked,
                     'late_minutes' => $lateMinutes,
                     'undertime_minutes' => $undertimeMinutes,
@@ -262,7 +263,7 @@ class DtrController extends Controller
                             $item['blank_day'] ? '' : number_format((float) ($item['late_minutes'] ?: 0), 2, '.', ''),
                             $item['blank_day'] ? '' : number_format((float) ($item['undertime_minutes'] ?: 0), 2, '.', ''),
                             $item['status'],
-                            $item['remarks'] ?: ($item['blank_day'] ? '' : 'N/A'),
+                            $item['document_remarks'] ?? '',
                         ]);
                     }
 
@@ -296,11 +297,10 @@ class DtrController extends Controller
         $selectedDate = Carbon::create($selectedYear, $selectedMonth, 1, 0, 0, 0, 'Asia/Manila');
         $dtrMonthReleased = $selectedDate->lt($today->copy()->startOfMonth());
         $isPersonal = $selectedEmployee === null;
-        $showAttendance = ! $isPersonal || $dtrMonthReleased;
+        $showAttendance = true;
         $employee = $selectedEmployee ?? $request->user()->employee;
         $oldestDtrDate = $employee
             ? DtrRecord::where('employee_id', $employee->id)
-                ->when($isPersonal, fn ($query) => $query->where('date', '<', $today->copy()->startOfMonth()->toDateString()))
                 ->min('date')
             : null;
         $firstDtrYear = min($today->year - 3, $selectedYear, $oldestDtrDate ? Carbon::parse($oldestDtrDate)->year : $today->year);
@@ -582,12 +582,18 @@ class DtrController extends Controller
     ): void {
         $key = $employeeId . '|' . $date;
         $existing = $events->get($key);
+        $documentRemark = $status === 'Use CTO' ? '' : match ($remarks) {
+            'TA' => 'Travel Authority',
+            'Leave' => 'Leave',
+            default => '',
+        };
         $slotLabels ??= array_fill_keys(['time_in', 'am_out', 'pm_in', 'time_out'], $printLabel);
 
         if (! $existing) {
             $events->put($key, [
                 'status' => $status,
                 'remarks' => $remarks,
+                'document_remarks' => $documentRemark,
                 'print_label' => $printLabel,
                 'slot_labels' => $slotLabels,
                 'locator_only' => $locatorOnly,
@@ -599,6 +605,7 @@ class DtrController extends Controller
         $events->put($key, [
             'status' => 'Overlapping applications',
             'remarks' => 'Overlapping applications',
+            'document_remarks' => collect(explode(', ', $existing['document_remarks'] ?? ''))->push($documentRemark)->filter()->unique()->implode(', '),
             'print_label' => '',
             'slot_labels' => [],
             'has_overlap' => true,

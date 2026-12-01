@@ -111,6 +111,11 @@ class PdsSnapshotService
         if (in_array('References', $sections, true)) {
             $data['employee']['e_signature_path'] = $live['employee']['e_signature_path'] ?? null;
         }
+        $decodeNa = fn ($value) => is_array($value) ? $value : (json_decode($value ?? '[]', true) ?: []);
+        $approvedNa = $decodeNa($data['employee']['pds_na_fields'] ?? []);
+        $liveNa = $decodeNa($live['employee']['pds_na_fields'] ?? []);
+        $belongs = fn ($key) => in_array(PdsSubmissionService::SECTIONS[explode('.', $key)[0]] ?? '', $sections, true);
+        $data['employee']['pds_na_fields'] = json_encode(array_values(array_merge(array_filter($approvedNa, fn ($key) => !$belongs($key)), array_filter($liveNa, $belongs))));
         return $data;
     }
 
@@ -142,6 +147,7 @@ class PdsSnapshotService
         $attributes = $employee->getAttributes();
         unset($attributes['pds_approved_data']);
         $attributes['profile_picture'] = $attributes['e_signature_path'] = null;
+        $attributes['pds_na_fields'] = '[]';
         $relations = array_fill_keys(array_keys(self::ONE_RELATIONS), null);
         $relations['pdsPersonal'] = ['surname' => '', 'firstname' => '', 'middlename' => ''];
         foreach (self::MANY_RELATIONS as $relation => $model) $relations[$relation] = [];
@@ -183,6 +189,7 @@ class PdsSnapshotService
             $snapshot = $employee->pdsSnapshots()->firstOrNew(['year' => $year]);
             $snapshot->data ??= $this->blankData($employee);
             $data = $snapshot->draft_data ?? $snapshot->data;
+            $data['employee']['pds_na_fields'] = json_encode($request->input('pds_na_fields', []));
             $existingTrainingPaths = collect($data['relations']['pdsTrainings'] ?? [])->pluck('attachment_path')->filter();
             foreach (['pdsPersonal' => 'personal', 'pdsFamily' => 'family', 'pdsQuestionnaire' => 'questionnaire', 'pdsGovId' => 'gov_id'] as $relation => $input) {
                 $data['relations'][$relation] = array_merge($data['relations'][$relation] ?? [], $request->input($input, []));
@@ -207,10 +214,16 @@ class PdsSnapshotService
             unset($row);
             $reviews = $this->reviewData($snapshot->reviews ?? [])->keyBy('section_name');
             foreach ($changes as $section => $fields) {
-                if (!$fields) continue;
+                if (!$fields) {
+                    if ($reviews->has($section)) {
+                        $old = $reviews->get($section);
+                        $reviews->put($section, [...$old, 'status'=>'approved', 'changed_fields'=>[], 'remarks'=>null]);
+                    }
+                    continue;
+                }
                 $old = $reviews->get($section, []);
                 $reviews->put($section, ['section_name' => $section, 'status' => 'pending', 'remarks' => null,
-                    'changed_fields' => array_values(array_unique(array_merge(in_array($old['status'] ?? '', ['pending', 'rejected']) ? ($old['changed_fields'] ?? []) : [], $fields))), 'reviewed_by_id' => null]);
+                    'changed_fields' => array_values(array_unique($fields)), 'reviewed_by_id' => null]);
             }
             $snapshot->draft_data = $data;
             $snapshot->reviews = $reviews->values()->all();

@@ -215,11 +215,11 @@
                                 <td>{{ $prop['description'] ?? '' }}</td>
                                 <td>{{ $prop['kind'] ?? '' }}</td>
                                 <td>{{ $prop['location'] ?? $prop['exact_location'] ?? '' }}</td>
-                                <td>{{ isset($prop['assessed_value']) ? 'PHP '.number_format((float)$prop['assessed_value'], 2) : '' }}</td>
-                                <td>{{ isset($prop['fair_market_value']) || isset($prop['current_fair_market_value']) ? 'PHP '.number_format((float)($prop['fair_market_value'] ?? $prop['current_fair_market_value'] ?? 0), 2) : '' }}</td>
+                                <td>{{ isset($prop['assessed_value']) ? '₱ '.number_format((float)$prop['assessed_value'], 2) : '' }}</td>
+                                <td>{{ isset($prop['fair_market_value']) || isset($prop['current_fair_market_value']) ? '₱ '.number_format((float)($prop['fair_market_value'] ?? $prop['current_fair_market_value'] ?? 0), 2) : '' }}</td>
                                 <td>{{ $prop['acquisition_year'] ?? '' }}</td>
                                 <td>{{ $prop['acquisition_mode'] ?? '' }}</td>
-                                <td class="font-bold">{{ isset($prop['acquisition_cost']) ? 'PHP '.number_format((float)$prop['acquisition_cost'], 2) : '' }}</td>
+                                <td class="font-bold">{{ isset($prop['acquisition_cost']) ? '₱ '.number_format((float)$prop['acquisition_cost'], 2) : '' }}</td>
                             </tr>
                         @empty
                             @for($i = 0; $i < 5; $i++)
@@ -228,7 +228,7 @@
                         @endforelse
                         <tr class="saln-total-row">
                             <td colspan="7" class="text-right font-bold">Subtotal:</td>
-                            <td class="text-center font-bold">PHP {{ number_format($realSubtotal, 2) }}</td>
+                            <td class="text-center font-bold">₱ {{ number_format($realSubtotal, 2) }}</td>
                         </tr>
                     </tbody>
                 </table>
@@ -247,7 +247,7 @@
                             <tr class="text-center">
                                 <td>{{ $prop['description'] ?? '' }}</td>
                                 <td>{{ $prop['acquisition_year'] ?? $prop['year_acquired'] ?? '' }}</td>
-                                <td class="font-bold">{{ isset($prop['acquisition_cost']) ? 'PHP '.number_format((float)$prop['acquisition_cost'], 2) : '' }}</td>
+                                <td class="font-bold">{{ isset($prop['acquisition_cost']) ? '₱ '.number_format((float)$prop['acquisition_cost'], 2) : '' }}</td>
                             </tr>
                         @empty
                             @for($i = 0; $i < 6; $i++)
@@ -256,11 +256,11 @@
                         @endforelse
                         <tr class="saln-total-row">
                             <td colspan="2" class="text-right font-bold">Subtotal:</td>
-                            <td class="text-center font-bold">PHP {{ number_format($personalSubtotal, 2) }}</td>
+                            <td class="text-center font-bold">₱ {{ number_format($personalSubtotal, 2) }}</td>
                         </tr>
                         <tr class="saln-total-row">
                             <td colspan="2" class="text-right font-bold text-[11px]">TOTAL ASSETS:</td>
-                            <td class="text-center font-bold text-[11px]">PHP {{ number_format($saln->total_assets, 2) }}</td>
+                            <td class="text-center font-bold text-[11px]">₱ {{ number_format($saln->total_assets, 2) }}</td>
                         </tr>
                     </tbody>
                 </table>
@@ -292,7 +292,7 @@
                             <tr class="text-center">
                                 <td>{{ $liab['nature'] ?? '' }}</td>
                                 <td>{{ $liab['creditor'] ?? $liab['name_of_creditors'] ?? '' }}</td>
-                                <td class="font-bold">{{ isset($liab['outstanding_balance']) ? 'PHP '.number_format((float)$liab['outstanding_balance'], 2) : '' }}</td>
+                                <td class="font-bold">{{ isset($liab['outstanding_balance']) ? '₱ '.number_format((float)$liab['outstanding_balance'], 2) : '' }}</td>
                             </tr>
                         @empty
                             @for($i = 0; $i < 3; $i++)
@@ -305,11 +305,11 @@
                 <div class="saln-liabilities-summary">
                     <div class="saln-total-liabilities-row">
                         <span class="saln-total-liabilities-label">TOTAL LIABILITIES:</span>
-                        <span class="saln-total-liabilities-value">PHP {{ number_format($saln->total_liabilities, 2) }}</span>
+                        <span class="saln-total-liabilities-value">₱ {{ number_format($saln->total_liabilities, 2) }}</span>
                     </div>
                     <div class="saln-networth-row">
                         <span>NET WORTH: Total Assets less Total Liabilities =</span>
-                        <span class="saln-networth-value">PHP {{ number_format($saln->net_worth, 2) }}</span>
+                        <span class="saln-networth-value">₱ {{ number_format($saln->net_worth, 2) }}</span>
                     </div>
                 </div>
 

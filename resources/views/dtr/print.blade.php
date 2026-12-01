@@ -66,7 +66,7 @@
         .log-table .time-cell { width: 18.5%; }
         .log-table .under-cell { width: 9%; }
         .log-table td.reference-cell { overflow: visible; white-space: normal; }
-        .dtr-reference-value { display: inline-block; max-width: 100%; font-size: 5.2pt !important; font-weight: 700; line-height: .92 !important; white-space: nowrap; text-align: center; }
+        .dtr-reference-value { display: inline-block; max-width: 100%; font-size: inherit !important; font-weight: 700; line-height: inherit !important; white-space: nowrap; text-align: center; }
         .dtr-reference-value span { display: block; }
         .certification { margin-top: 2mm; font-size: 7pt; line-height: 1.12; text-align: justify; }
         .sign-line { margin: 7mm auto 0; width: 67%; min-height: 3.8mm; border-bottom: .2mm solid #000; text-align: center; font-weight: 700; }
@@ -119,10 +119,7 @@
                                 @endphp
                                 <tr>
                                     <td>{{ $dayRow['day_number'] }}</td>
-                                    <td class="{{ ! $record?->time_in && isset($slotLabels['time_in']) ? 'reference-cell' : '' }}">@if($record?->time_in){{ $formatTime($record->time_in) }}@elseif(isset($slotLabels['time_in']))<x-dtr-reference :value="$slotLabels['time_in']" />@endif</td>
-                                    <td class="{{ ! $record?->am_out && isset($slotLabels['am_out']) ? 'reference-cell' : '' }}">@if($record?->am_out){{ $formatTime($record->am_out) }}@elseif(isset($slotLabels['am_out']))<x-dtr-reference :value="$slotLabels['am_out']" />@endif</td>
-                                    <td class="{{ ! $record?->pm_in && isset($slotLabels['pm_in']) ? 'reference-cell' : '' }}">@if($record?->pm_in){{ $formatTime($record->pm_in) }}@elseif(isset($slotLabels['pm_in']))<x-dtr-reference :value="$slotLabels['pm_in']" />@endif</td>
-                                    <td class="{{ ! $record?->time_out && isset($slotLabels['time_out']) ? 'reference-cell' : '' }}">@if($record?->time_out){{ $formatTime($record->time_out) }}@elseif(isset($slotLabels['time_out']))<x-dtr-reference :value="$slotLabels['time_out']" />@endif</td>
+                                    <x-dtr-time-slots :record="$record" :labels="$slotLabels" mode="print" />
                                     <td>{{ $dayRow['undertime_hours'] }}</td>
                                     <td>{{ $dayRow['undertime_minutes'] }}</td>
                                 </tr>

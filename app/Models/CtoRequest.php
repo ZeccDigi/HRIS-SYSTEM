@@ -21,6 +21,7 @@ class CtoRequest extends Model
         'exception_justification',
         'attachment_path',
         'attachment_original_name',
+        'attachments',
         'applicant_signature_path',
         'cto_balance_before',
         'cto_balance_after',
@@ -40,9 +41,40 @@ class CtoRequest extends Model
         'rendered_hours', 'coc_rate', 'overtime_classification', 'coc_certificate_id',
     ];
 
+    public function allAttachments(): array
+    {
+        $items = [];
+        $seen = [];
+
+        foreach ((array) ($this->attachments ?? []) as $item) {
+            if (! is_array($item) || empty($item['path'])) {
+                continue;
+            }
+            $path = (string) $item['path'];
+            if (isset($seen[$path])) {
+                continue;
+            }
+            $seen[$path] = true;
+            $items[] = [
+                'path' => $path,
+                'name' => (string) ($item['name'] ?? 'Supporting document.pdf'),
+            ];
+        }
+
+        if ($this->attachment_path && ! isset($seen[$this->attachment_path])) {
+            array_unshift($items, [
+                'path' => (string) $this->attachment_path,
+                'name' => (string) ($this->attachment_original_name ?: 'Supporting document.pdf'),
+            ]);
+        }
+
+        return $items;
+    }
+
     protected function casts(): array
     {
         return [
+            'attachments' => 'array',
             'date_start' => 'date',
             'date_end' => 'date',
             'hours' => 'decimal:2',
@@ -62,9 +94,12 @@ class CtoRequest extends Model
     {
         return $employee !== null
             && (int) $this->employee_id === (int) $employee->id
-            && $this->status === 'pending'
-            && in_array($this->hrstaff_status, [null, 'pending'], true)
-            && $this->approved_by_hrstaff === null;
+            && (
+                ($this->status === 'pending'
+                    && in_array($this->hrstaff_status, [null, 'pending'], true)
+                    && $this->approved_by_hrstaff === null)
+                || ($this->status === 'returned' && $this->hrstaff_status === 'returned')
+            );
     }
 
     public function employee(): BelongsTo

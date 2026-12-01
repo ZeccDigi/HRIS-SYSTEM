@@ -64,7 +64,7 @@
                 <section class="mt-6 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
                     <div class="flex flex-wrap items-center justify-between gap-3">
                         <h2 class="text-base font-bold text-slate-900">{{ $ctoRequest->credit_source === 'hr_direct' ? __('HR COC Credit Addition') : __('COC Earning Record') }}</h2>
-                        <span class="rounded-full px-3 py-1 text-xs font-bold uppercase {{ $ctoRequest->status === 'approved' ? 'bg-emerald-50 text-emerald-700' : ($ctoRequest->status === 'rejected' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700') }}">{{ ucfirst($ctoRequest->status) }}</span>
+                        <span class="rounded-full px-3 py-1 text-xs font-bold uppercase {{ $ctoRequest->status === 'approved' ? 'bg-emerald-50 text-emerald-700' : ($ctoRequest->status === 'rejected' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700') }}">{{ $ctoRequest->status === 'pending' && strtolower(auth()->user()->role ?? '') !== 'employee' ? 'To Review' : ucfirst($ctoRequest->status) }}</span>
                     </div>
                     <dl class="mt-4 grid grid-cols-1 gap-px overflow-hidden rounded-xl border border-gray-200 bg-gray-200 text-sm sm:grid-cols-3">
                         <div class="min-w-0 bg-white p-4"><dt class="text-xs font-semibold text-slate-500">{{ __('Reference') }}</dt><dd class="mt-1 font-semibold">{{ $ctoRequest->reference }}</dd></div>
@@ -118,9 +118,12 @@
                     <p class="mt-2 whitespace-pre-line break-words text-sm text-slate-600">{{ $ctoRequest->purpose }}</p>
                 </section>
             @endif
-            <x-supporting-document :path="$ctoRequest->attachment_path" :original-name="$ctoRequest->attachment_original_name" />
+            @php($ctoAttachments = $ctoRequest->allAttachments())
+            @foreach($ctoAttachments as $ctoAttachment)
+                <x-supporting-document :path="$ctoAttachment['path']" :original-name="$ctoAttachment['name']" />
+            @endforeach
 
-            @if($ctoRequest->type === 'earn' && !$ctoRequest->attachment_path)
+            @if($ctoRequest->type === 'earn' && count($ctoAttachments) === 0)
                 <p class="mt-4 px-2 text-xs text-slate-500">{{ __('No supporting attachment provided.') }}</p>
             @endif
 
@@ -145,7 +148,7 @@
                             <span class="h-2.5 w-2.5 animate-pulse rounded-full bg-orange-400"></span>
 
                             <span class="text-[10px] font-black uppercase tracking-widest text-orange-600">
-                                {{ __('Your Review Needed') }}
+                                {{ __('To Review') }}
                             </span>
                         </div>
                     </div>
@@ -160,14 +163,9 @@
 
                         {{-- Remarks --}}
                         <div>
-                            <label
-                                for="cto_remarks"
-                                class="mb-2 block text-xs font-black uppercase tracking-widest text-gray-600"
-                            >
-                                {{ __('Remarks / Notes') }}
-                            </label>
 
-                            <textarea
+
+                            <textarea data-review-remarks hidden
                                 id="cto_remarks"
                                 name="remarks"
                                 rows="4"
@@ -176,9 +174,7 @@
                             ></textarea>
 
                             <div class="mt-2 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
-                                <p class="text-xs text-gray-400">
-                                    {{ __('Remarks are required when rejecting the request.') }}
-                                </p>
+
 
                                 <span
                                     id="ctoRemarksError"
@@ -189,7 +185,19 @@
 
                         {{-- Action Buttons --}}
                         <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
-                            <button
+                            @if($isHR)
+                                <button data-review-action="return"
+                                    type="submit"
+                                    id="ctoReturnButton"
+                                    name="status"
+                                    value="returned"
+                                    class="inline-flex min-w-44 items-center justify-center rounded-xl border border-red-300 bg-white px-6 py-3 text-xs font-black uppercase tracking-widest text-red-600 transition hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-300 focus:ring-offset-2"
+                                >
+                                    <i class="fa-solid fa-arrow-rotate-left mr-2"></i>
+                                    {{ __('Return') }}
+                                </button>
+                            @endif
+                            <button data-review-action="reject"
                                 type="submit"
                                 id="ctoRejectButton"
                                 name="status"
@@ -200,7 +208,7 @@
                                 {{ __('Reject Request') }}
                             </button>
 
-                            <button
+                            <button data-review-action="approve"
                                 type="submit"
                                 id="ctoApproveButton"
                                 name="status"
@@ -229,29 +237,18 @@
                         ></div>
 
                         <div class="relative z-10 w-full max-w-xs overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl">
-                            <div class="border-b border-slate-100 px-4 py-3">
+                            <div class="px-5 py-6 text-center">
                                 <h2
                                     id="ctoDecisionModalTitle"
                                     class="text-base font-black text-slate-900"
                                 ></h2>
-
-                                <p class="mt-0.5 text-xs text-slate-500">
-                                    {{ __('ID: :id', ['id' => $ctoRequest->id]) }}
-                                </p>
                             </div>
 
-                            <div class="px-4 py-3 text-center">
-                                <p
-                                    id="ctoDecisionModalDescription"
-                                    class="whitespace-pre-line text-xs leading-5 text-slate-600"
-                                ></p>
-                            </div>
-
-                            <div class="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50 px-4 py-3 sm:flex-row sm:justify-end">
+                            <div class="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50 px-4 py-3 sm:flex-row sm:justify-between">
                                 <button
                                     type="button"
                                     id="ctoDecisionCancelButton"
-                                    class="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-[11px] font-black uppercase tracking-widest text-slate-600 transition hover:bg-slate-100"
+                                    class="inline-flex items-center justify-center rounded-lg border border-orange-300 bg-white px-3 py-2 text-[11px] font-black uppercase tracking-widest text-orange-600 transition hover:bg-orange-50"
                                 >
                                     {{ __('Cancel') }}
                                 </button>
@@ -350,7 +347,6 @@
             const decisionModal = document.getElementById('ctoDecisionModal');
             const decisionBackdrop = document.getElementById('ctoDecisionModalBackdrop');
             const decisionTitle = document.getElementById('ctoDecisionModalTitle');
-            const decisionDescription = document.getElementById('ctoDecisionModalDescription');
             const decisionConfirmButton = document.getElementById('ctoDecisionConfirmButton');
             const decisionCancelButton = document.getElementById('ctoDecisionCancelButton');
             let confirmedAction = null;
@@ -429,7 +425,7 @@
                 const action = event.submitter?.value;
                 const remarks = remarksField?.value.trim() || '';
 
-                if (action === 'rejected' && !remarks) {
+                if (['rejected', 'returned'].includes(action) && !remarks) {
                     event.preventDefault();
 
                     remarksField?.classList.add(
@@ -440,7 +436,7 @@
 
                     if (errorSpan) {
                         errorSpan.textContent =
-                            'Remarks are required when rejecting this request.';
+                            action === 'returned' ? 'Remarks are required when returning this request.' : 'Remarks are required when rejecting this request.';
                         errorSpan.classList.remove('hidden');
                     }
 
@@ -448,7 +444,7 @@
                     return;
                 }
 
-                if ((action === 'approved' || action === 'rejected') && confirmedAction !== action) {
+                if (action === 'approved' && confirmedAction !== action) {
                     event.preventDefault();
                     pendingButton = action === 'approved' ? approveButton : rejectButton;
                     openDecisionModal(action);
@@ -466,16 +462,6 @@
                     decisionTitle.textContent = action === 'approved'
                         ? 'Approve this CTO request?'
                         : 'Reject this CTO request?';
-                }
-
-                if (decisionDescription) {
-                    decisionDescription.textContent = action === 'approved'
-                        ? (@js(strtolower(auth()->user()->role ?? '')) === 'chief'
-                            ? 'Approving will forward this request to the Regional Director for final approval.'
-                            : (@js(strtolower(auth()->user()->role ?? '')) === 'regionaldirector'
-                                ? 'Approving will mark this request as fully approved.'
-                                : 'Verifying will forward this request to the Chief for approval.'))
-                        : 'Rejecting will mark this request as rejected.';
                 }
 
                 if (decisionConfirmButton) {
@@ -522,3 +508,5 @@
         });
     </script>
 </x-app-layout>
+
+<x-rejection-dialog />

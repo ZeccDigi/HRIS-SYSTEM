@@ -3,6 +3,7 @@
 
     @php
         $currentYear = now()->year;
+        $isChiefLocator = strtolower(auth()->user()->role ?? '') === 'chief';
         $canArchiveLocator = in_array(strtolower(auth()->user()->role ?? ''), ['admin', 'hrstaff', 'hr staff'], true);
     @endphp
 
@@ -148,22 +149,22 @@
             </div>
         </div>
 
-        {{-- Pending Locator Slips --}}
+        {{-- To Review Locator Slips --}}
         <div
             x-show="tab === 'pending'"
             x-cloak
         >
             <div class="overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-sm">
-                <div class="w-full overflow-x-auto">
-                    <table class="w-full table-fixed border-collapse text-left" style="min-width: 880px;">
+                <div class="w-full {{ $isChiefLocator ? 'min-w-0' : 'overflow-x-auto' }}">
+                    <table class="w-full table-fixed border-collapse text-left" style="min-width: {{ $isChiefLocator ? '0' : '880px' }};">
                         <colgroup>
-                            <col style="width: {{ $canArchiveLocator ? 17 : 18 }}%">
+                            <col style="width: {{ $canArchiveLocator ? 17 : ($isChiefLocator ? 17 : 18) }}%">
                             <col style="width: 13%">
                             <col style="width: 12%">
                             <col style="width: {{ $canArchiveLocator ? 15 : 16 }}%">
-                            <col style="width: {{ $canArchiveLocator ? 14 : 17 }}%">
+                            <col style="width: {{ $canArchiveLocator ? 14 : ($isChiefLocator ? 14 : 17) }}%">
                             <col style="width: 13%">
-                            <col style="width: {{ $canArchiveLocator ? 16 : 11 }}%">
+                            <col style="width: {{ $canArchiveLocator ? 16 : ($isChiefLocator ? 15 : 11) }}%">
                         </colgroup>
 
                         <thead class="border-b border-slate-300 bg-slate-50 [&_th]:bg-slate-50">
@@ -246,7 +247,7 @@
                                     $chiefName = $divisionChief ? trim($divisionChief->firstname . ' ' . $divisionChief->lastname) : null;
                                     $approverName = ($slip->approved_by_chief_name && strtolower($slip->approved_by_chief_name) !== 'chief user')
                                         ? $slip->approved_by_chief_name
-                                        : ($chiefName ?: ($displayStatus === 'pending' ? 'Pending Approval' : 'N/A'));
+                                        : ($chiefName ?: ($displayStatus === 'pending' ? 'To Review' : 'N/A'));
 
                                     $approvalStatus = $displayStatus === 'approved'
                                         ? 'approved'
@@ -353,7 +354,7 @@
                                     {{-- Type --}}
                                     <td class="px-2 py-3 text-left align-middle">
                                         <div
-                                            class="min-w-0 whitespace-nowrap text-sm leading-5 text-gray-700"
+                                            class="min-w-0 {{ $isChiefLocator ? 'whitespace-normal break-words' : 'whitespace-nowrap' }} text-sm leading-5 text-gray-700"
                                             title="{{ $displayType }}"
                                         >
                                             {{ $displayType ?: __('N/A') }}
@@ -383,9 +384,9 @@
                                     {{-- Status --}}
                                     <td class="px-2 py-3 text-center align-middle">
                                         <span
-                                            class="inline-flex max-w-full whitespace-normal break-words rounded-full border px-2.5 py-1 text-center text-[10px] font-semibold uppercase leading-4 {{ $statusClass }}"
+                                            class="inline-flex whitespace-nowrap rounded-full border px-2.5 py-1 text-center text-[10px] font-semibold uppercase leading-4 {{ $statusClass }}"
                                         >
-                                            {{ Str::headline($displayStatus) }}
+                                            {{ ($displayStatus === 'pending' ? 'To Review' : Str::headline($displayStatus)) }}
                                         </span>
                                     </td>
 
@@ -394,7 +395,7 @@
                                         class="px-2 py-3 text-center align-middle"
                                         onclick="event.stopPropagation()"
                                     >
-                                        <div class="mx-auto inline-flex w-fit flex-nowrap items-center justify-center gap-1 whitespace-nowrap">
+                                        <div class="mx-auto inline-flex {{ $isChiefLocator ? 'max-w-full flex-wrap' : 'w-fit flex-nowrap whitespace-nowrap' }} items-center justify-center gap-1">
                                             {{-- View --}}
                                             <a
                                                 href="{{ route('hr.locator-slips.show', $slip) }}"
@@ -418,6 +419,7 @@
                                                 <i class="fa-solid fa-print text-sm"></i>
                                             </a>
 
+                                            <x-personal-archive-action category="locator-slips" :record="$slip" />
                                             @if(in_array(strtolower(auth()->user()->role ?? ''), ['admin', 'hrstaff', 'hr staff'], true))
                                                 <form action="{{ route('hr.locator-slips.destroy', $slip) }}" method="POST" class="inline-block" data-archive-question="{{ __('Archive this locator slip?') }}">
                                                     @csrf
@@ -481,16 +483,16 @@
             x-cloak
         >
             <div class="overflow-hidden rounded-2xl border border-slate-300 bg-white shadow-sm">
-                <div class="w-full overflow-x-auto">
-                    <table class="w-full table-fixed border-collapse text-left" style="min-width: 880px;">
+                <div class="w-full {{ $isChiefLocator ? 'min-w-0' : 'overflow-x-auto' }}">
+                    <table class="w-full table-fixed border-collapse text-left" style="min-width: {{ $isChiefLocator ? '0' : '880px' }};">
                         <colgroup>
-                            <col style="width: {{ $canArchiveLocator ? 17 : 18 }}%">
+                            <col style="width: {{ $canArchiveLocator ? 17 : ($isChiefLocator ? 17 : 18) }}%">
                             <col style="width: 13%">
                             <col style="width: 12%">
                             <col style="width: {{ $canArchiveLocator ? 15 : 16 }}%">
-                            <col style="width: {{ $canArchiveLocator ? 14 : 17 }}%">
+                            <col style="width: {{ $canArchiveLocator ? 14 : ($isChiefLocator ? 14 : 17) }}%">
                             <col style="width: 13%">
-                            <col style="width: {{ $canArchiveLocator ? 16 : 11 }}%">
+                            <col style="width: {{ $canArchiveLocator ? 16 : ($isChiefLocator ? 15 : 11) }}%">
                         </colgroup>
 
                         <thead class="border-b border-slate-300 bg-slate-50 [&_th]:bg-slate-50">
@@ -573,7 +575,7 @@
                                     $chiefName = $divisionChief ? trim($divisionChief->firstname . ' ' . $divisionChief->lastname) : null;
                                     $approverName = ($slip->approved_by_chief_name && strtolower($slip->approved_by_chief_name) !== 'chief user')
                                         ? $slip->approved_by_chief_name
-                                        : ($chiefName ?: ($displayStatus === 'pending' ? 'Pending Approval' : 'N/A'));
+                                        : ($chiefName ?: ($displayStatus === 'pending' ? 'To Review' : 'N/A'));
 
                                     $approvalStatus = $displayStatus === 'approved'
                                         ? 'approved'
@@ -680,7 +682,7 @@
                                     {{-- Type --}}
                                     <td class="px-2 py-3 text-left align-middle">
                                         <div
-                                            class="min-w-0 whitespace-nowrap text-sm leading-5 text-gray-700"
+                                            class="min-w-0 {{ $isChiefLocator ? 'whitespace-normal break-words' : 'whitespace-nowrap' }} text-sm leading-5 text-gray-700"
                                             title="{{ $displayType }}"
                                         >
                                             {{ $displayType ?: __('N/A') }}
@@ -710,9 +712,9 @@
                                     {{-- Status --}}
                                     <td class="px-2 py-3 text-center align-middle">
                                         <span
-                                            class="inline-flex max-w-full whitespace-normal break-words rounded-full border px-2.5 py-1 text-center text-[10px] font-semibold uppercase leading-4 {{ $statusClass }}"
+                                            class="inline-flex whitespace-nowrap rounded-full border px-2.5 py-1 text-center text-[10px] font-semibold uppercase leading-4 {{ $statusClass }}"
                                         >
-                                            {{ Str::headline($displayStatus) }}
+                                            {{ ($displayStatus === 'pending' ? 'To Review' : Str::headline($displayStatus)) }}
                                         </span>
                                     </td>
 
@@ -721,7 +723,7 @@
                                         class="px-2 py-3 text-center align-middle"
                                         onclick="event.stopPropagation()"
                                     >
-                                        <div class="mx-auto inline-flex w-fit flex-nowrap items-center justify-center gap-1 whitespace-nowrap">
+                                        <div class="mx-auto inline-flex {{ $isChiefLocator ? 'max-w-full flex-wrap' : 'w-fit flex-nowrap whitespace-nowrap' }} items-center justify-center gap-1">
                                             <a
                                                 href="{{ route('hr.locator-slips.show', $slip) }}"
                                                 class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-indigo-700 transition-colors hover:bg-indigo-50 hover:text-indigo-900"
@@ -743,6 +745,7 @@
                                                 <i class="fa-solid fa-print text-sm"></i>
                                             </a>
 
+                                            <x-personal-archive-action category="locator-slips" :record="$slip" />
                                             @if(in_array(strtolower(auth()->user()->role ?? ''), ['admin', 'hrstaff', 'hr staff'], true))
                                                 <form action="{{ route('hr.locator-slips.destroy', $slip) }}" method="POST" class="inline-block" data-archive-question="{{ __('Archive this locator slip?') }}">
                                                     @csrf

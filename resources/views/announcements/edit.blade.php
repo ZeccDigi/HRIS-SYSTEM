@@ -69,7 +69,7 @@
                                                 {{ $announcement->attachment_path ? __('Replace Current PDF') : __('Attach PDF File') }}
                                             </span>
                                             <span x-show="fileName" x-text="fileName" class="block text-sm font-bold text-indigo-700 truncate max-w-xs"></span>
-                                            <p class="text-xs text-gray-400">{{ __('PDF file only (Max 5MB)') }}</p>
+                                            <p class="text-xs text-gray-400">{{ __('PDF file only (Max 20MB)') }}</p>
                                         </div>
                                     </div>
 

@@ -7,10 +7,10 @@
             : 'pds';
     @endphp
 
-    <div class="px-2 py-3 sm:px-3 lg:px-4" x-data="{ tab: @js($employeeInitialTab), reviewModalOpen: false, currentSection: '', sectionData: null, changedFields: [], changedEntries: [], reviewStatus: 'pending', reviewRemarks: '', salnModalOpen: false, selectedSaln: null, isChangedField(key, index = null) { return this.changedFields.includes(key) || (index !== null && this.changedEntries.includes(index)); } }" x-init="if (window.location.hash === '#leave-credits') tab = 'leave-credits'">
+    <div class="px-2 py-3 sm:px-3 lg:px-4" x-data="{ pdsSearch: '', salnSearch: '', tab: @js($employeeInitialTab), reviewModalOpen: false, currentSection: '', sectionData: null, changedFields: [], changedEntries: [], reviewStatus: 'pending', reviewRemarks: '', salnModalOpen: false, selectedSaln: null, isChangedField(key, index = null) { return this.changedFields.includes(key) || (index !== null && this.changedEntries.includes(index)); } }" x-init="if (window.location.hash === '#leave-credits') tab = 'leave-credits'">
         <div class="mx-auto w-full">
             <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                <a href="{{ route('employees.index') }}" class="inline-flex w-fit items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50">
+                <a href="{{ in_array(request('documents_tab'), ['pending-pds', 'all-pds', 'pending-saln', 'all-saln'], true) ? route(str_ends_with((string) request('documents_tab'), '-saln') ? 'hr.saln.index' : 'hr.documents.index', ['tab' => str_starts_with((string) request('documents_tab'), 'all') ? 'all' : 'pending', 'year' => request('pds_year', request('saln_year', now('Asia/Manila')->year))]) : route('employees.index') }}" class="inline-flex w-fit items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50">
                     <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18" />
                     </svg>
@@ -107,12 +107,7 @@
 
                     <div class="rounded-xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5">
                         <div class="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                            <div>
-                                <h3 class="text-lg font-black tracking-tight text-gray-900">{{ $pdsYear === (int) now()->year ? __('PDS Updates for Verification') : __('Saved PDS for :year', ['year' => $pdsYear]) }}</h3>
-                                @if($pdsYear === (int) now()->year)
-                                    <p class="mt-0.5 text-xs font-medium text-slate-500">{{ __('Pending employee changes that need HR review.') }}</p>
-                                @endif
-                            </div>
+<div class="relative min-w-0 flex-1 sm:max-w-lg"><span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400"><i class="fa-solid fa-magnifying-glass text-sm" aria-hidden="true"></i></span><input type="search" x-model="pdsSearch" aria-label="Search PDS records..." placeholder="Search PDS records..." class="block h-10 w-full rounded-lg border-gray-300 pl-10 pr-3 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"></div>
                             <div class="flex flex-wrap items-center gap-2">
                                 <x-employee-document-year-filter :employee="$employee" name="pds_year" :year="$pdsYear" :years="$pdsYears" tab="pds" other-name="saln_year" :other-year="$salnYear" :status="$pdsStatus" />
                                 @if($pdsHasRecord)
@@ -145,7 +140,7 @@
                                                     default => 'border-amber-200 bg-amber-50 text-amber-700',
                                                 };
                                             @endphp
-                                            <tr>
+                                            <tr x-show="!pdsSearch.trim() || $el.textContent.toLowerCase().includes(pdsSearch.toLowerCase().trim())">
                                                 <td class="px-3 py-3 text-xs font-semibold text-slate-700">{{ $pdsYear }}</td>
                                                 <td class="px-3 py-3 text-xs text-slate-600">{{ $pdsDateFiled?->timezone('Asia/Manila')->format('M d, Y') ?? '—' }}</td>
                                                 <td class="px-3 py-3 align-middle">
@@ -158,7 +153,7 @@
                                                 </td>
                                                 <td class="px-3 py-3 align-middle">
                                                     <span class="inline-flex items-center rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase {{ $pdsStatusClass }}">
-                                                        {{ ucfirst($pdsReviewStatus) }}
+                                                        {{ ($pdsReviewStatus === 'pending' ? 'To Review' : ucfirst($pdsReviewStatus)) }}
                                                     </span>
                                                 </td>
                                                 <td class="px-3 py-3 align-middle">
@@ -485,10 +480,7 @@
 
                     <div class="rounded-xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5">
                         <div class="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                            <div>
-                            <h3 class="text-lg font-black tracking-tight text-gray-900">{{ __('CTO Credits') }}</h3>
-                            <p class="mt-0.5 text-xs font-medium text-gray-500">{{ __('Current compensatory time-off balance and activity for this employee.') }}</p>
-                            </div>
+<div class="relative min-w-0 flex-1 sm:max-w-lg"><span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400"><i class="fa-solid fa-magnifying-glass text-sm" aria-hidden="true"></i></span><input type="search" @input.debounce.250ms="$dispatch('search-hr-coc-history', { search: $event.target.value })" aria-label="Search CTO credits..." placeholder="Search CTO credits..." class="block h-10 w-full rounded-lg border-gray-300 pl-10 pr-3 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"></div>
                             @if(in_array(strtolower(auth()->user()->role ?? ''), ['admin', 'hrstaff'], true))
                                 <button type="button" @click="ctoCreditModalOpen = true" class="inline-flex h-9 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg bg-indigo-600 px-4 text-[11px] font-black uppercase tracking-wider text-white shadow-sm transition hover:bg-indigo-700">
                                     <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.4" d="M12 5v14m7-7H5" /></svg>
@@ -553,7 +545,7 @@
                                 <p class="mt-1 text-xl font-bold text-gray-900">{{ number_format($usedCtoHours, 2) }} <span class="text-[10px] font-normal text-slate-500">hrs</span></p>
                             </div>
                             <div class="rounded-lg border border-slate-200 bg-white p-3">
-                                <p class="text-[10px] font-semibold uppercase text-slate-500">{{ __('Pending Requests') }}</p>
+                                <p class="text-[10px] font-semibold uppercase text-slate-500">{{ __('Requests to Review') }}</p>
                                 <p class="mt-1 text-xl font-bold text-gray-900">{{ $pendingCtoCount }}</p>
                             </div>
                         </div>
@@ -561,7 +553,7 @@
                             @php
                                 $cocHistoryYears = \App\Models\CtoRequest::withTrashed()->where('employee_id', $employee->id)->pluck('date_start')->filter()->map(fn ($date) => $date->year)->push((int) now()->year)->unique()->sortDesc()->values();
                             @endphp
-                            <x-leave-credit-history :history-url="route('employees.coc-credit-history', $employee)" event-name="hr-coc-credit-history" :history-year="(int) now()->year" unit="Hours" :precision="2" history-id="hr-coc-history" :always-open="true" :year-options="$cocHistoryYears" />
+                            <x-leave-credit-history :history-url="route('employees.coc-credit-history', $employee)" event-name="hr-coc-credit-history" :history-year="(int) now()->year" unit="Hours" :precision="2" history-id="hr-coc-history" search-event="search-hr-coc-history" :always-open="true" :year-options="$cocHistoryYears" />
                         @endif
                     </div>
                 </div>
@@ -574,29 +566,29 @@
                     style="display: none;"
                 >
                     <div class="rounded-2xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5">
-                        <form
-                            method="POST"
-                            action="{{ route('employees.core-time.update', $employee) }}"
-                            class="grid grid-cols-1 gap-4 md:grid-cols-2"
-                            x-data="{ coreTimeEditing: @js($errors->has('core_time_start_date') || $errors->has('core_time_end_date') || $errors->has('core_time_schedule')) }"
-                        >
-                            @csrf
-                            @method('PATCH')
-                            @include('employees.partials.core-time-fields', ['employee' => $employee])
-
-                            <div x-show="coreTimeEditing" x-cloak class="flex justify-end gap-3 border-t border-gray-100 pt-3 md:col-span-2">
-                                <button
-                                    type="button"
-                                    @click="$el.form.reset(); coreTimeEditing = false"
-                                    class="inline-flex h-9 items-center justify-center rounded-lg border border-gray-300 bg-white px-4 text-[11px] font-black uppercase tracking-wider text-gray-700 transition hover:bg-gray-50"
-                                >
-                                    {{ __('Cancel') }}
-                                </button>
-                                <button type="submit" class="inline-flex h-9 items-center justify-center rounded-lg bg-indigo-600 px-4 text-[11px] font-black uppercase tracking-wider text-white shadow-sm transition hover:bg-indigo-700">
-                                    {{ __('Save Core Time') }}
-                                </button>
+                        <h3 class="mb-2 text-sm font-bold text-slate-900">Approved Core Time</h3>
+                        @include('core-time.partials.schedule', ['schedule' => $employee->core_time_schedule, 'start' => $employee->core_time_start_date, 'end' => $employee->core_time_end_date, 'compact' => true])
+                        <div class="mt-4 overflow-x-auto rounded-xl border border-slate-200">
+                            <table class="w-full min-w-[620px] table-fixed divide-y divide-slate-100 text-left">
+                                <thead class="bg-slate-50"><tr><th class="w-[20%] px-3 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">Submitted</th><th class="w-[42%] px-3 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">Effective Period</th><th class="w-[25%] px-3 py-3 text-[10px] font-bold uppercase tracking-wider text-slate-500">Status</th><th class="w-[13%] px-3 py-3 text-center text-[10px] font-bold uppercase tracking-wider text-slate-500">Action</th></tr></thead>
+                                <tbody class="divide-y divide-slate-100 text-xs">
+                                    @forelse($coreTimeRequests as $coreRequest)
+                                        <tr class="hover:bg-slate-50/50"><td class="px-3 py-2.5 font-semibold text-slate-700">{{ $coreRequest->created_at->format('M d, Y') }}</td><td class="px-3 py-2.5 text-slate-600">{{ $coreRequest->core_time_start_date->format('M d, Y') }} to {{ $coreRequest->core_time_end_date->format('M d, Y') }}</td>
+                                            <td class="px-3 py-2.5"><div class="flex flex-wrap gap-1"><span class="inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase {{ match($coreRequest->status) { 'approved' => 'border-emerald-100 bg-emerald-50 text-emerald-700', 'rejected' => 'border-red-100 bg-red-50 text-red-700', default => 'border-amber-100 bg-amber-50 text-amber-700' } }}">{{ $coreRequest->status === 'pending' ? 'To Review' : ucfirst($coreRequest->status) }}</span>@if($coreRequest->schedule_state)<span class="inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase {{ $coreRequest->schedule_state === 'Active' ? 'border-emerald-100 bg-emerald-50 text-emerald-700' : 'border-slate-200 bg-slate-100 text-slate-500' }}">{{ $coreRequest->schedule_state }}</span>@endif</div></td>
+                                            <td class="px-3 py-2.5 text-center"><a class="inline-flex h-8 w-8 items-center justify-center rounded-lg text-indigo-700 transition hover:bg-indigo-50" href="{{ route('employees.show', ['employee' => $employee, 'tab' => 'core-time', 'core_time_request' => $coreRequest->id]) }}" title="View core-time request" aria-label="View core-time request"><i class="fa-solid fa-eye text-sm" aria-hidden="true"></i></a></td>
+                                        </tr>
+                                    @empty<tr><td colspan="4" class="p-5 text-center text-xs text-slate-500">No core-time requests.</td></tr>@endforelse
+                                </tbody>
+                            </table>
+                        </div>
+                        @if($selectedCoreTimeRequest)
+                            <div class="mt-5 space-y-4">
+                                <h3 class="text-base font-bold text-slate-900">Core-Time Request</h3>
+                                @include('core-time.partials.request-preview', ['record' => $selectedCoreTimeRequest, 'canReview' => true, 'fromEmployee' => true])
                             </div>
-                        </form>
+                        @endif
+
+
                     </div>
                 </div>
 
@@ -611,10 +603,7 @@
                 >
                     <div class="rounded-xl border border-gray-100 bg-white p-4 shadow-sm sm:p-5">
                         <div class="mb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                            <div>
-                                <h3 class="text-lg font-black tracking-tight text-gray-900">{{ __('SALN Records') }}</h3>
-                                <p class="mt-0.5 text-xs font-medium text-slate-500">{{ __('Employee Statement of Assets, Liabilities, and Net Worth records.') }}</p>
-                            </div>
+<div class="relative min-w-0 flex-1 sm:max-w-lg"><span class="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3 text-slate-400"><i class="fa-solid fa-magnifying-glass text-sm" aria-hidden="true"></i></span><input type="search" x-model="salnSearch" aria-label="Search SALN records..." placeholder="Search SALN records..." class="block h-10 w-full rounded-lg border-gray-300 pl-10 pr-3 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500"></div>
                             <div class="flex flex-wrap items-center gap-2">
                                 <x-employee-document-year-filter :employee="$employee" name="saln_year" :year="$salnYear" :years="$salnYears" tab="saln" other-name="pds_year" :other-year="$pdsYear" :status="$salnStatus" />
                                 @if($latestSalnRecord = $salnRecords->first())
@@ -664,10 +653,10 @@
                                                 $salnStatusLabel = match ($salnReviewStatus) {
                                                     'approved' => 'Approved',
                                                     'returned' => 'Returned',
-                                                    default => 'Pending',
+                                                    default => 'To Review',
                                                 };
                                             @endphp
-                                            <tr class="hover:bg-gray-50 transition-colors">
+                                            <tr x-show="!salnSearch.trim() || $el.textContent.toLowerCase().includes(salnSearch.toLowerCase().trim())" class="hover:bg-gray-50 transition-colors">
                                                 <td class="px-2 py-2.5 font-semibold text-gray-700">{{ $saln->as_of_date->year }}</td>
                                                 <td class="px-2 py-2.5 text-gray-600">{{ ($saln->submitted_at ?? $saln->created_at)?->timezone('Asia/Manila')->format('M d, Y') ?? '—' }}</td>
                                                 <td class="px-2 py-2.5 font-semibold text-gray-900">{{ $saln->as_of_date->format('M d, Y') }}</td>
@@ -676,7 +665,7 @@
                                                 <td class="px-2 py-2.5 whitespace-nowrap text-gray-600">₱{{ number_format($saln->total_liabilities, 2) }}</td>
                                                 <td class="px-2 py-2.5 whitespace-nowrap font-semibold text-emerald-600">₱{{ number_format($saln->net_worth, 2) }}</td>
                                                 <td class="px-2 py-2.5">
-                                                    <span class="inline-flex rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase {{ $salnStatusClass }}">{{ $salnStatusLabel }}</span>
+                                                    <span class="inline-flex whitespace-nowrap rounded-full border px-2 py-0.5 text-[9px] font-bold uppercase {{ $salnStatusClass }}">{{ $salnStatusLabel }}</span>
                                                 </td>
                                                 <td class="px-1 py-2.5 text-center font-medium">
                                                     <div class="flex flex-nowrap items-center justify-center gap-1">
@@ -811,30 +800,18 @@
                                 </div>
 
                                 <!-- Review Form -->
-                                <form id="review-form" action="{{ route('pds-reviews.store', $employee) }}" method="POST" class="mt-6 space-y-4" onsubmit="const remarks = this.elements['remarks']; if (this.elements['status'].value === 'rejected' && !remarks.value.trim()) { remarks.setCustomValidity('Remarks are required when rejecting this section.'); remarks.reportValidity(); event.preventDefault(); return false; } remarks.setCustomValidity('');">
+                                <form id="review-form" action="{{ route('pds-reviews.store', $employee) }}" method="POST" class="mt-6 space-y-4" onsubmit="const remarks = this.elements['remarks']; if (event.submitter?.value === 'rejected' && !remarks.value.trim()) { remarks.setCustomValidity('Remarks are required when rejecting this section.'); remarks.reportValidity(); event.preventDefault(); return false; } remarks.setCustomValidity('');">
                                     @csrf
                                     <input type="hidden" name="section_name" x-model="currentSection">
                                     
-                                    <div>
-                                        <label class="block text-sm font-bold text-gray-700 mb-1">Status</label>
-                                        <select name="status" x-model="reviewStatus" class="block w-full pl-3 pr-10 py-2 text-base border-gray-300 focus:outline-none focus:ring-indigo-500 focus:border-indigo-500 sm:text-sm rounded-md shadow-sm">
-                                            <option value="approved">Approve</option>
-                                            <option value="rejected">Reject</option>
-                                        </select>
-                                    </div>
-                                    
-                                    <div>
-                                        <label class="block text-sm font-bold text-gray-700 mb-1">Remarks</label>
-                                        <textarea name="remarks" x-model="reviewRemarks" rows="3" class="shadow-sm focus:ring-indigo-500 focus:border-indigo-500 block w-full sm:text-sm border-gray-300 rounded-md"></textarea>
-                                    </div>
+                                    <textarea data-review-remarks hidden name="remarks" x-model="reviewRemarks"></textarea>
                                 </form>
                             </div>
                         </div>
                     </div>
                     <div class="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse border-t border-gray-100">
-                        <button type="submit" form="review-form" class="w-full inline-flex justify-center rounded-xl border border-transparent shadow-sm px-4 py-2 bg-indigo-600 text-base font-bold text-white hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:ml-3 sm:w-auto sm:text-sm">
-                            Save Review
-                        </button>
+                        <button type="submit" form="review-form" name="status" value="approved" data-review-action="approve" class="rounded-lg bg-indigo-600 px-4 py-2 text-sm font-bold text-white">Verify</button>
+                        <button type="submit" form="review-form" name="status" value="rejected" data-review-action="reject" class="rounded-lg border border-red-300 px-4 py-2 text-sm font-bold text-red-600">Reject</button>
                         <button type="button" class="mt-3 w-full inline-flex justify-center rounded-xl border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-bold text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:mt-0 sm:ml-3 sm:w-auto sm:text-sm" @click="reviewModalOpen = false">
                             Cancel
                         </button>
@@ -1008,3 +985,5 @@
         </div>
     </div>
 </x-app-layout>
+
+<x-rejection-dialog />

@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Listeners\AuditLogListener;
-use App\Mail\HrisAccountCreatedMail;
 use App\Models\Employee;
 use App\Models\LeaveCreditTransaction;
 use App\Models\User;
@@ -12,13 +11,10 @@ use App\Support\UtilityOptionRegistry;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
-use Throwable;
 
 class EmployeeController extends Controller
 {
@@ -207,31 +203,10 @@ class EmployeeController extends Controller
             $newEmployee->ensureLeaveCredits((int) now()->year);
         });
 
-        if ($createdAccount && $temporaryPassword) {
-            try {
-                Mail::to($notificationEmail)->send(new HrisAccountCreatedMail(
-                    $createdAccount->name,
-                    $createdAccount->email,
-                    $temporaryPassword,
-                ));
-            } catch (Throwable $exception) {
-                Log::warning('Unable to send HRIS account creation email.', [
-                    'user_id' => $createdAccount->id,
-                    'hris_username' => $createdAccount->email,
-                    'notification_email' => $notificationEmail,
-                    'message' => $exception->getMessage(),
-                ]);
-
-                return redirect()->route('employees.index')
-                    ->with('success', 'Employee created successfully.')
-                    ->with('error', 'The login account was created, but the account details could not be sent to the Recovery / OTP Email. Please check the mail settings.')
-                    ->with('account_credentials', [
-                        'hris_username' => $createdAccount->email,
-                        'recovery_email' => $notificationEmail,
-                        'temporary_password' => $temporaryPassword,
-                    ]);
-            }
-        }
+        $emailResult = app(\App\Services\AccountEmailDeliveryService::class)->send([
+            'name' => $createdAccount->name, 'username' => $createdAccount->email,
+            'temporary_password' => $temporaryPassword, 'recovery_email' => $notificationEmail,
+        ]);
 
         AuditLogListener::logActivity(
             'Create Employee',
@@ -239,6 +214,16 @@ class EmployeeController extends Controller
             'Created new employee record for ' . trim(($validated['firstname'] ?? '') . ' ' . ($validated['lastname'] ?? '')),
             auth()->user()
         );
+
+        if ($emailResult['email_status'] !== 'sent') {
+            return redirect()->route('employees.index')->with('success', 'Employee created successfully.')
+                ->with('error', 'The account was created, but the email could not be sent. Check the mail connection or give the employee the login details below.')
+                ->with('account_credentials', [
+                    'hris_username' => $createdAccount->email,
+                    'recovery_email' => $notificationEmail,
+                    'temporary_password' => $temporaryPassword,
+                ]);
+        }
 
         return redirect()
             ->route('employees.index')
@@ -290,8 +275,13 @@ class EmployeeController extends Controller
         if ($salnStatus !== 'all') $salnRecords = $salnRecords->filter(fn ($saln) => ($saln->review_status ?? 'pending') === $salnStatus);
         $salnBackUrl = route('employees.show', ['employee' => $employee, 'tab' => 'saln', 'saln_year' => $salnYear, 'pds_year' => $pdsYear, 'saln_status' => $salnStatus]);
 
+        $coreTimeRequests = \App\Models\CoreTimeRequest::with('reviewer', 'employee', 'schedule')->where('employee_id', $employee->id)->latest('id')->get();
+        $selectedCoreTimeRequest = $request->filled('core_time_request')
+            ? $coreTimeRequests->firstWhere('id', $request->integer('core_time_request')) : null;
+        abort_if($request->filled('core_time_request') && !$selectedCoreTimeRequest, 404);
+
         return view('employees.show', compact(
-            'employee', 'pdsReviewChangedFields', 'pdsYears', 'pdsYear', 'salnYears', 'salnYear', 'salnRecords', 'salnBackUrl', 'salnStatus',
+            'coreTimeRequests', 'selectedCoreTimeRequest', 'employee', 'pdsReviewChangedFields', 'pdsYears', 'pdsYear', 'salnYears', 'salnYear', 'salnRecords', 'salnBackUrl', 'salnStatus',
             'pdsStatus', 'pdsHasRecord', 'pdsReviewStatus', 'pdsDateFiled'
         ));
     }
@@ -407,40 +397,7 @@ class EmployeeController extends Controller
 
     public function updateCoreTime(Request $request, Employee $employee): RedirectResponse
     {
-        $validated = $request->validate([
-            'core_time_start_date' => ['nullable', 'date', 'required_with:core_time_end_date'],
-            'core_time_end_date' => ['nullable', 'date', 'required_with:core_time_start_date', 'after_or_equal:core_time_start_date'],
-            'core_time_schedule' => ['nullable', 'array'],
-            'core_time_schedule.*.am_start' => ['nullable', 'date_format:H:i', 'required_with:core_time_schedule.*.am_end'],
-            'core_time_schedule.*.am_end' => ['nullable', 'date_format:H:i', 'required_with:core_time_schedule.*.am_start', 'after:core_time_schedule.*.am_start'],
-            'core_time_schedule.*.pm_start' => ['nullable', 'date_format:H:i', 'required_with:core_time_schedule.*.pm_end'],
-            'core_time_schedule.*.pm_end' => ['nullable', 'date_format:H:i', 'required_with:core_time_schedule.*.pm_start', 'after:core_time_schedule.*.pm_start'],
-        ]);
-
-        $schedule = collect($validated['core_time_schedule'] ?? [])
-            ->map(fn (array $day) => collect($day)
-                ->map(fn ($time) => filled($time) ? $time : null)
-                ->filter()
-                ->all())
-            ->filter()
-            ->all();
-
-        app(\App\Services\CoreTimeHistoryService::class)->assign($employee, [
-            'core_time_start_date' => $validated['core_time_start_date'] ?? null,
-            'core_time_end_date' => $validated['core_time_end_date'] ?? null,
-            'core_time_schedule' => $schedule !== [] ? $schedule : null,
-        ]);
-
-        AuditLogListener::logActivity(
-            'Update Employee Core Time',
-            'Employees',
-            'Updated approved core time for '.trim(($employee->firstname ?? '').' '.($employee->lastname ?? '')),
-            auth()->user()
-        );
-
-        return redirect()
-            ->route('employees.show', ['employee' => $employee, 'tab' => 'core-time'])
-            ->with('success', 'Approved core time updated successfully.');
+        abort(403, 'Core time must be submitted by the employee and reviewed in Manage Core Time.');
     }
 
     private function pdsReviewChangedFields(Employee $employee): array

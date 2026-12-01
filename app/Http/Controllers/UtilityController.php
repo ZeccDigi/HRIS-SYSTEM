@@ -59,8 +59,13 @@ class UtilityController extends Controller
             return response()->json(['html' => view('utilities.salary-rate-results', compact('salaryRates', 'canManageSalary'))->render()]);
         }
         $data = compact('tab', 'tabs', 'groups', 'leaveTypes', 'optionsByGroup', 'salaryRates', 'salaryYears', 'salaryFilters');
+        if ($tab === 'monetization') {
+            $monetizationService = app(\App\Services\LeaveMonetizationService::class);
+            $data['monetizationSettings'] = $monetizationService->settings();
+            $data['monetizationOptions'] = $monetizationService->options(false);
+        }
         if ($tab === 'kiosk-connections') {
-            $data['devices'] = \Illuminate\Support\Facades\DB::table('kiosk_devices')->orderByDesc('id')->paginate(20, ['*'], 'kiosk_page')->withQueryString();
+            $data['devices'] = \Illuminate\Support\Facades\DB::table('kiosk_devices')->whereNull('deleted_at')->orderByDesc('id')->paginate(20, ['*'], 'kiosk_page')->withQueryString();
             return response()->view('utilities.index', $data)->header('Cache-Control', 'no-store');
         }
         return view('utilities.index', $data);
@@ -84,6 +89,32 @@ class UtilityController extends Controller
         return redirect()->route('utilities.index', ['tab' => 'salary-schedule'])->with('success', 'Salary rate saved. Existing approved PDS and filed requests retain their saved salary.');
     }
 
+    public function saveMonetizationSettings(Request $request): RedirectResponse
+    {
+        abort_unless(in_array(strtolower($request->user()->role), ['admin', 'hrstaff'], true), 403);
+        $data = $request->validate([
+            'factor' => ['required', 'numeric', 'gt:0', 'max:10'],
+            'regular_label' => ['required', 'string', 'max:255'],
+            'exceptional_label' => ['required', 'string', 'max:255'],
+            'regular_min_balance' => ['required', 'numeric', 'min:0', 'max:365'],
+            'regular_min_days' => ['required', 'numeric', 'min:1', 'max:365'],
+            'regular_min_retained' => ['required', 'numeric', 'min:0', 'max:365'],
+            'regular_max_annual' => ['required', 'numeric', 'min:1', 'max:365'],
+            'exceptional_min_percent' => ['required', 'numeric', 'min:0', 'max:100'],
+        ]);
+
+        foreach ($data as $key => $value) {
+            UtilityOption::withTrashed()->updateOrCreate(
+                ['group_key' => 'monetization_settings', 'label' => (string) $key],
+                ['value' => (string) $value, 'is_active' => true, 'deleted_at' => null]
+            );
+        }
+
+        \App\Listeners\AuditLogListener::logActivity('Update Monetization Settings', 'Utilities', 'Updated leave monetization rules and factor ('.$data['factor'].').', $request->user());
+
+        return redirect()->route('utilities.index', ['tab' => 'monetization'])->with('success', 'Monetization settings saved.');
+    }
+
     public function storeOption(Request $request): RedirectResponse
     {
         $groups = UtilityOptionRegistry::groups();
@@ -99,19 +130,38 @@ class UtilityController extends Controller
 
         $nextSort = ((int) UtilityOption::query()->where('group_key', $validated['group_key'])->max('sort_order')) + 1;
 
-        UtilityOption::create([
+        $attributes = [
             'group_key' => $validated['group_key'],
             'label' => $validated['label'],
             'value' => ($validated['value'] ?? null) ?: $validated['label'],
             'parent_group' => $groups[$validated['group_key']]['parent_group'] ?? null,
             'parent_value' => $validated['parent_value'] ?? null,
             'sort_order' => $nextSort,
-            'is_active' => true,
-        ]);
+            'is_active' => $request->has('is_active') ? $request->boolean('is_active') : true,
+        ];
+
+        if ($validated['group_key'] === 'monetization_bases') {
+            $rules = $this->validateMonetizationRules($request);
+            $slug = \Illuminate\Support\Str::slug($validated['label'], '_');
+            $baseValue = ($validated['value'] ?? null) ?: ($slug !== '' ? $slug : 'option_'.$nextSort);
+            $value = $baseValue;
+            $suffix = 2;
+            while (UtilityOption::withTrashed()->where('group_key', 'monetization_bases')->where('value', $value)->exists()) {
+                $value = $baseValue.'_'.$suffix++;
+            }
+            $attributes['value'] = $value;
+            if (\Illuminate\Support\Facades\Schema::hasColumn('utility_options', 'rules')) {
+                $attributes['rules'] = $rules;
+            }
+        }
+
+        UtilityOption::create($attributes);
+
+        $redirectTab = $validated['group_key'] === 'monetization_bases' ? 'monetization' : $validated['group_key'];
 
         return redirect()
-            ->route('utilities.index', ['tab' => $validated['group_key']])
-            ->with('success', 'Utility option added.');
+            ->route('utilities.index', ['tab' => $redirectTab])
+            ->with('success', $validated['group_key'] === 'monetization_bases' ? 'Monetization option and rules added.' : 'Utility option added.');
     }
 
     public function updateOption(Request $request, UtilityOption $utilityOption): RedirectResponse
@@ -123,16 +173,58 @@ class UtilityController extends Controller
             'is_active' => ['nullable', 'boolean'],
         ]);
 
-        $utilityOption->update([
+        $attributes = [
             'label' => $validated['label'],
-            'value' => ($validated['value'] ?? null) ?: $validated['label'],
+            'value' => ($validated['value'] ?? null) ?: $utilityOption->value ?: $validated['label'],
             'parent_value' => $validated['parent_value'] ?? null,
-            'is_active' => $request->boolean('is_active', true),
-        ]);
+            'is_active' => $request->boolean('is_active'),
+        ];
+
+        if ($utilityOption->group_key === 'monetization_bases') {
+            $rules = $this->validateMonetizationRules($request);
+            if (\Illuminate\Support\Facades\Schema::hasColumn('utility_options', 'rules')) {
+                $attributes['rules'] = $rules;
+            }
+            \App\Listeners\AuditLogListener::logActivity(
+                'Update Monetization Option',
+                'Utilities',
+                'Updated '.$validated['label'].' (factor '.$rules['factor'].', '.($attributes['is_active'] ? 'active' : 'inactive').').',
+                $request->user()
+            );
+        }
+
+        $utilityOption->update($attributes);
+
+        $redirectTab = $utilityOption->group_key === 'monetization_bases' ? 'monetization' : $utilityOption->group_key;
 
         return redirect()
-            ->route('utilities.index', ['tab' => $utilityOption->group_key])
-            ->with('success', 'Utility option updated.');
+            ->route('utilities.index', ['tab' => $redirectTab])
+            ->with('success', $utilityOption->group_key === 'monetization_bases' ? 'Monetization option and rules saved.' : 'Utility option updated.');
+    }
+
+    private function validateMonetizationRules(Request $request): array
+    {
+        $data = $request->validate([
+            'allowed_leave' => ['required', 'in:vl_only,vl_sl_exhaust_vl,vl_or_sl'],
+            'factor' => ['required', 'numeric', 'gt:0', 'max:10'],
+            'min_balance' => ['nullable', 'numeric', 'min:0', 'max:365'],
+            'min_days' => ['nullable', 'numeric', 'min:0', 'max:365'],
+            'min_retained' => ['nullable', 'numeric', 'min:0', 'max:365'],
+            'max_annual' => ['nullable', 'numeric', 'min:0', 'max:365'],
+            'min_percent' => ['nullable', 'numeric', 'min:0', 'max:100'],
+            'requires_attachment' => ['nullable', 'boolean'],
+        ]);
+
+        return app(\App\Services\LeaveMonetizationService::class)->normalizeRules([
+            'allowed_leave' => $data['allowed_leave'],
+            'factor' => (string) $data['factor'],
+            'min_balance' => $data['min_balance'] ?? 0,
+            'min_days' => $data['min_days'] ?? 0,
+            'min_retained' => $data['min_retained'] ?? 0,
+            'max_annual' => $data['max_annual'] ?? 0,
+            'min_percent' => $data['min_percent'] ?? 0,
+            'requires_attachment' => $request->boolean('requires_attachment'),
+        ]);
     }
 
     public function destroySalaryRate(SalaryRate $salaryRate): RedirectResponse
@@ -143,7 +235,7 @@ class UtilityController extends Controller
 
     public function destroyOption(UtilityOption $utilityOption): RedirectResponse
     {
-        $tab = $utilityOption->group_key;
+        $tab = $utilityOption->group_key === 'monetization_bases' ? 'monetization' : $utilityOption->group_key;
         $utilityOption->delete();
 
         return redirect()

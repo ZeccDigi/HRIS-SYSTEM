@@ -1,5 +1,6 @@
 @php
     $coreTimeEmployee = $employee ?? null;
+    $coreTimeRequestMode = $requestMode ?? false;
     $savedCoreSchedule = old('core_time_schedule', $coreTimeEmployee?->core_time_schedule ?? []);
     $coreWeekdays = [
         'monday' => 'Monday',
@@ -11,11 +12,13 @@
 @endphp
 
 <div class="pt-1 md:col-span-2">
+    @unless($compactRequest ?? false)
     <div class="mb-3 flex items-start justify-between gap-4 border-b border-gray-100 pb-2">
         <div>
-            <h3 class="text-base font-bold text-gray-900">{{ __('Approved Core Time') }}</h3>
-            <p class="mt-0.5 text-xs text-gray-500">{{ __('Set the effective period and official weekday schedule that will appear in the employee DTR.') }}</p>
+            <h3 class="text-base font-bold text-gray-900">{{ $coreTimeRequestMode ? __('Requested Core Time') : __('Approved Core Time') }}</h3>
+            <p class="mt-0.5 text-xs text-gray-500">{{ $coreTimeRequestMode ? __('Choose your requested effective period and weekday schedule.') : __('Approved weekday schedule.') }}</p>
         </div>
+        @unless($coreTimeRequestMode)
         <button
             type="button"
             x-show="!coreTimeEditing"
@@ -25,7 +28,10 @@
             <i class="fa-solid fa-pen"></i>
             {{ __('Edit Core Time') }}
         </button>
+        @endunless
     </div>
+
+    @endunless
 
     <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
         <div>

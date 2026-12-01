@@ -6,8 +6,8 @@
         $isApprover = in_array($role, ['admin', 'hrstaff', 'recordofficer', 'chief', 'regionaldirector'], true);
         $reviewStage = $travelOrder->tar_review_status ?: ($travelOrder->tar_submitted_at ? 'pending_chief' : 'not_submitted');
         $stageLabels = [
-            'pending_chief' => 'Pending Chief Review',
-            'pending_rd' => 'Pending Regional Director Review',
+            'pending_chief' => $role === 'employee' ? 'Pending Chief Review' : 'To Review',
+            'pending_rd' => $role === 'employee' ? 'Pending Regional Director Review' : 'To Review',
             'approved' => 'Fully Approved',
             'returned' => 'Returned for Correction',
             'not_submitted' => 'Not Submitted',
@@ -80,16 +80,25 @@
 
                 <div class="shadow-xl">@include('travel-orders.partials.acknowledgement-report-document')</div>
 
-                @if($travelOrder->tar_attachment_path)
-                    <section class="bg-white shadow-sm">
-                        <div class="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
-                            <div class="min-w-0">
-                                <p class="text-[10px] font-black uppercase tracking-[0.16em] text-blue-900">{{ __('Supporting Document') }}</p>
-                                <p class="mt-0.5 truncate text-xs text-slate-500">{{ __('Attachment submitted with this TAR') }}</p>
-                            </div>
-                            <a href="{{ route('travel-orders.ar.file', $travelOrder) }}" target="_blank" rel="noopener" data-no-transition class="inline-flex shrink-0 items-center gap-2 rounded-lg border border-blue-900 bg-white px-3 py-2 text-[10px] font-black uppercase tracking-wider text-blue-900 transition hover:bg-blue-50">
-                                <i class="fa-solid fa-arrow-up-right-from-square"></i>{{ __('Open Full File') }}
-                            </a>
+                @php($tarFiles = $travelOrder->tar_attachment_list)
+                @if(count($tarFiles) > 0)
+                    <section class="rounded-xl border border-slate-200 bg-white shadow-sm">
+                        <div class="border-b border-slate-200 px-4 py-3">
+                            <p class="text-[10px] font-black uppercase tracking-[0.16em] text-blue-900">{{ __('Supporting Documents') }}</p>
+                            <p class="mt-0.5 text-xs text-slate-500">{{ __('Attachments submitted with this TAR') }}</p>
+                        </div>
+                        <div class="divide-y divide-slate-100">
+                            @foreach($tarFiles as $fileIdx => $tarFile)
+                                <div class="flex items-center justify-between gap-3 px-4 py-3">
+                                    <div class="flex min-w-0 items-center gap-2.5">
+                                        <i class="fa-solid fa-file-lines text-sm text-blue-800"></i>
+                                        <span class="truncate text-xs font-semibold text-slate-700">{{ $tarFile['name'] }}</span>
+                                    </div>
+                                    <a href="{{ route('travel-orders.ar.file', ['travelOrder' => $travelOrder, 'index' => $fileIdx]) }}" target="_blank" rel="noopener" data-no-transition class="inline-flex shrink-0 items-center gap-2 rounded-lg border border-blue-900 bg-white px-3 py-2 text-[10px] font-black uppercase tracking-wider text-blue-900 transition hover:bg-blue-50">
+                                        <i class="fa-solid fa-arrow-up-right-from-square"></i>{{ __('Open File') }}
+                                    </a>
+                                </div>
+                            @endforeach
                         </div>
                     </section>
                 @endif
@@ -141,22 +150,108 @@
                             </span>
                         </div>
 
-                            <form method="POST" action="{{ route('travel-orders.tar.review', $travelOrder) }}" class="mt-4">
+                            <form id="tarReviewForm" method="POST" action="{{ route('travel-orders.tar.review', $travelOrder) }}" class="mt-4">
                                 @csrf
                                 @method('PATCH')
                                 <label for="tar_review_remarks" class="text-xs font-black uppercase tracking-widest text-slate-600">{{ __('Remarks / Notes') }}</label>
                                 <textarea id="tar_review_remarks" name="remarks" rows="3" class="mt-2 block w-full rounded-xl border-slate-300 text-sm shadow-sm focus:border-blue-600 focus:ring-blue-600" placeholder="{{ __('Optional when approving; required when returning.') }}">{{ old('remarks') }}</textarea>
                                 @error('remarks')<p class="mt-1 text-xs font-semibold text-red-600">{{ $message }}</p>@enderror
+                                <p id="tarRemarksError" class="mt-1 hidden text-xs font-semibold text-red-600"></p>
                                 <p class="mt-2 text-xs text-slate-400">{{ __('Remarks are required when returning the report to the employee.') }}</p>
                                 <div class="mt-4 flex flex-wrap justify-end gap-3">
-                                    <button type="submit" name="action" value="return" class="inline-flex min-h-11 min-w-48 items-center justify-center gap-2 rounded-xl border border-red-300 bg-white px-5 text-xs font-black uppercase tracking-wider text-red-600 transition hover:bg-red-50">
+                                    <button id="tarReturnButton" type="submit" name="action" value="return" class="inline-flex min-h-11 min-w-48 items-center justify-center gap-2 rounded-xl border border-red-300 bg-white px-5 text-xs font-black uppercase tracking-wider text-red-600 transition hover:bg-red-50">
                                         <i class="fa-solid fa-xmark"></i>{{ __('Return TAR') }}
                                     </button>
-                                    <button type="submit" name="action" value="approve" class="inline-flex min-h-11 min-w-48 items-center justify-center gap-2 rounded-xl bg-blue-800 px-5 text-xs font-black uppercase tracking-wider text-white transition hover:bg-blue-900">
+                                    <button id="tarApproveButton" type="submit" name="action" value="approve" class="inline-flex min-h-11 min-w-48 items-center justify-center gap-2 rounded-xl bg-blue-800 px-5 text-xs font-black uppercase tracking-wider text-white transition hover:bg-blue-900">
                                         <i class="fa-solid fa-check"></i>{{ __('Approve TAR') }}
                                     </button>
                                 </div>
                             </form>
+
+                            <div
+                                id="tarApproveConfirmModal"
+                                class="fixed inset-0 z-[100000] hidden items-center justify-center p-4"
+                                role="dialog"
+                                aria-modal="true"
+                                aria-labelledby="tarApproveConfirmTitle"
+                            >
+                                <div id="tarApproveConfirmBackdrop" class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"></div>
+                                <div class="relative z-10 w-full max-w-xs overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl">
+                                    <div class="px-5 py-6 text-center">
+                                        <h2 id="tarApproveConfirmTitle" class="text-base font-black text-slate-900">{{ __('Approve this TAR?') }}</h2>
+                                    </div>
+                                    <div class="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50 px-4 py-3 sm:flex-row sm:justify-between">
+                                        <button type="button" id="tarApproveCancelButton" class="inline-flex items-center justify-center rounded-lg border border-orange-300 bg-white px-3 py-2 text-[11px] font-black uppercase tracking-widest text-orange-600 transition hover:bg-orange-50">
+                                            {{ __('Cancel') }}
+                                        </button>
+                                        <button type="button" id="tarApproveConfirmButton" class="inline-flex items-center justify-center rounded-lg bg-blue-900 px-3 py-2 text-[11px] font-black uppercase tracking-widest text-white transition hover:bg-blue-800">
+                                            {{ __('Approve') }}
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <script>
+                                document.addEventListener('DOMContentLoaded', function () {
+                                    const form = document.getElementById('tarReviewForm');
+                                    const remarksField = document.getElementById('tar_review_remarks');
+                                    const errorSpan = document.getElementById('tarRemarksError');
+                                    const approveButton = document.getElementById('tarApproveButton');
+                                    const approveModal = document.getElementById('tarApproveConfirmModal');
+                                    const approveConfirmButton = document.getElementById('tarApproveConfirmButton');
+                                    const approveCancelButton = document.getElementById('tarApproveCancelButton');
+                                    const approveBackdrop = document.getElementById('tarApproveConfirmBackdrop');
+                                    let confirmedApprove = false;
+
+                                    if (!form) return;
+
+                                    remarksField?.addEventListener('input', function () {
+                                        if (remarksField.value.trim() !== '') {
+                                            remarksField.classList.remove('border-red-400', 'focus:border-red-500', 'focus:ring-red-500');
+                                            errorSpan?.classList.add('hidden');
+                                        }
+                                    });
+
+                                    form.addEventListener('submit', function (event) {
+                                        const submitter = event.submitter;
+                                        const action = submitter?.value || '';
+
+                                        if (action === 'return' && (!remarksField || remarksField.value.trim() === '')) {
+                                            event.preventDefault();
+                                            remarksField?.classList.add('border-red-400', 'focus:border-red-500', 'focus:ring-red-500');
+                                            if (errorSpan) {
+                                                errorSpan.textContent = 'Remarks are required when returning this TAR.';
+                                                errorSpan.classList.remove('hidden');
+                                            }
+                                            remarksField?.focus();
+                                            return;
+                                        }
+
+                                        if (action === 'approve' && !confirmedApprove) {
+                                            event.preventDefault();
+                                            approveModal?.classList.remove('hidden');
+                                            approveModal?.classList.add('flex');
+                                            document.documentElement.classList.add('overflow-hidden');
+                                            document.body.classList.add('overflow-hidden');
+                                        }
+                                    });
+
+                                    function closeModal() {
+                                        approveModal?.classList.add('hidden');
+                                        approveModal?.classList.remove('flex');
+                                        document.documentElement.classList.remove('overflow-hidden');
+                                        document.body.classList.remove('overflow-hidden');
+                                    }
+
+                                    approveCancelButton?.addEventListener('click', closeModal);
+                                    approveBackdrop?.addEventListener('click', closeModal);
+                                    approveConfirmButton?.addEventListener('click', function () {
+                                        confirmedApprove = true;
+                                        closeModal();
+                                        form.requestSubmit(approveButton);
+                                    });
+                                });
+                            </script>
                     </section>
                 @endif
             </div>

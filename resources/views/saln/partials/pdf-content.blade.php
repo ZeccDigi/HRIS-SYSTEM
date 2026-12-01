@@ -205,16 +205,16 @@
                     <td>{{ $prop['description'] ?? '' }}</td>
                     <td>{{ $prop['kind'] ?? '' }}</td>
                     <td>{{ $prop['location'] ?? $prop['exact_location'] ?? '' }}</td>
-                    <td class="text-center">{{ isset($prop['assessed_value']) ? 'PHP '.number_format((float) $prop['assessed_value'], 2) : '' }}</td>
-                    <td class="text-center">{{ isset($prop['fair_market_value']) || isset($prop['current_fair_market_value']) ? 'PHP '.number_format((float) ($prop['fair_market_value'] ?? $prop['current_fair_market_value'] ?? 0), 2) : '' }}</td>
+                    <td class="text-center">{{ isset($prop['assessed_value']) ? '₱ '.number_format((float) $prop['assessed_value'], 2) : '' }}</td>
+                    <td class="text-center">{{ isset($prop['fair_market_value']) || isset($prop['current_fair_market_value']) ? '₱ '.number_format((float) ($prop['fair_market_value'] ?? $prop['current_fair_market_value'] ?? 0), 2) : '' }}</td>
                     <td class="text-center">{{ $prop['acquisition_year'] ?? '' }}</td>
                     <td class="text-center">{{ $prop['acquisition_mode'] ?? '' }}</td>
-                    <td class="text-center font-bold">{{ isset($prop['acquisition_cost']) ? 'PHP '.number_format((float) $prop['acquisition_cost'], 2) : '' }}</td>
+                    <td class="text-center font-bold">{{ isset($prop['acquisition_cost']) ? '₱ '.number_format((float) $prop['acquisition_cost'], 2) : '' }}</td>
                 </tr>
             @endforeach
             <tr class="saln-pdf-total-row">
                 <td colspan="7" class="text-right">Subtotal:</td>
-                <td class="text-center">PHP {{ number_format($realSubtotal, 2) }}</td>
+                <td class="text-center">₱ {{ number_format($realSubtotal, 2) }}</td>
             </tr>
         </tbody>
     </table>
@@ -238,16 +238,16 @@
                 <tr>
                     <td>{{ $prop['description'] ?? '' }}</td>
                     <td class="text-center">{{ $prop['acquisition_year'] ?? $prop['year_acquired'] ?? '' }}</td>
-                    <td class="text-center font-bold">{{ isset($prop['acquisition_cost']) ? 'PHP '.number_format((float) $prop['acquisition_cost'], 2) : '' }}</td>
+                    <td class="text-center font-bold">{{ isset($prop['acquisition_cost']) ? '₱ '.number_format((float) $prop['acquisition_cost'], 2) : '' }}</td>
                 </tr>
             @endforeach
             <tr class="saln-pdf-total-row">
                 <td colspan="2" class="text-right">Subtotal:</td>
-                <td class="text-center">PHP {{ number_format($personalSubtotal, 2) }}</td>
+                <td class="text-center">₱ {{ number_format($personalSubtotal, 2) }}</td>
             </tr>
             <tr class="saln-pdf-total-row">
                 <td colspan="2" class="text-right">TOTAL ASSETS:</td>
-                <td class="text-center">PHP {{ number_format($saln->total_assets, 2) }}</td>
+                <td class="text-center">₱ {{ number_format($saln->total_assets, 2) }}</td>
             </tr>
         </tbody>
     </table>
@@ -278,7 +278,7 @@
                 <tr>
                     <td>{{ $liab['nature'] ?? '' }}</td>
                     <td>{{ $liab['creditor'] ?? $liab['name_of_creditors'] ?? '' }}</td>
-                    <td class="text-center font-bold">{{ isset($liab['outstanding_balance']) ? 'PHP '.number_format((float) $liab['outstanding_balance'], 2) : '' }}</td>
+                    <td class="text-center font-bold">{{ isset($liab['outstanding_balance']) ? '₱ '.number_format((float) $liab['outstanding_balance'], 2) : '' }}</td>
                 </tr>
             @endforeach
         </tbody>
@@ -286,10 +286,10 @@
 
     <table class="saln-pdf-summary">
         <tr>
-            <td class="text-right">TOTAL LIABILITIES: <span class="saln-pdf-heavy-line">PHP {{ number_format($saln->total_liabilities, 2) }}</span></td>
+            <td class="text-right">TOTAL LIABILITIES: <span class="saln-pdf-heavy-line">₱ {{ number_format($saln->total_liabilities, 2) }}</span></td>
         </tr>
         <tr>
-            <td class="text-right">NET WORTH: Total Assets less Total Liabilities = <span class="saln-pdf-heavy-line">PHP {{ number_format($saln->net_worth, 2) }}</span></td>
+            <td class="text-right">NET WORTH: Total Assets less Total Liabilities = <span class="saln-pdf-heavy-line">₱ {{ number_format($saln->net_worth, 2) }}</span></td>
         </tr>
     </table>
 

@@ -27,4 +27,34 @@ class KioskDeviceController extends Controller
 
         return redirect()->route('utilities.index', ['tab' => 'kiosk-connections'])->with('success', 'Kiosk access revoked.');
     }
+
+    public function sync(int $device)
+    {
+        DB::table('kiosk_devices')
+            ->where('id', $device)
+            ->whereNull('revoked_at')
+            ->update(['sync_requested_at' => now(), 'updated_at' => now()]);
+
+        return redirect()->route('utilities.index', ['tab' => 'kiosk-connections'])->with('success', 'Sync requested. The kiosk will refresh employees and upload attendance within 20 seconds.');
+    }
+
+    public function syncAll()
+    {
+        DB::table('kiosk_devices')
+            ->whereNull('revoked_at')
+            ->whereNull('deleted_at')
+            ->update(['sync_requested_at' => now(), 'updated_at' => now()]);
+
+        return redirect()->route('utilities.index', ['tab' => 'kiosk-connections'])->with('success', 'Sync requested for all active kiosks.');
+    }
+
+    public function destroy(int $device)
+    {
+        DB::table('kiosk_devices')
+            ->where('id', $device)
+            ->whereNull('deleted_at')
+            ->update(['deleted_at' => now(), 'updated_at' => now()]);
+
+        return redirect()->route('utilities.index', ['tab' => 'kiosk-connections'])->with('success', 'Kiosk device archived.');
+    }
 }

@@ -11,7 +11,7 @@
         $printDtrRoute = $isEmployeeReview
             ? route('dtr.employee.print', ['employee' => $employee, 'month' => $selectedMonth, 'year' => $selectedYear])
             : route('my-dtr.print', ['month' => $selectedMonth, 'year' => $selectedYear]);
-        $isDataVisible = ! ($isPersonal ?? false) || ($dtrMonthReleased ?? false);
+        $isDataVisible = true;
         $months = [
             1 => 'January', 2 => 'February', 3 => 'March', 4 => 'April',
             5 => 'May', 6 => 'June', 7 => 'July', 8 => 'August',
@@ -288,22 +288,26 @@
         }
 
         .dtr-screen-table td.dtr-duration-cell {
-            overflow: visible;
-            text-overflow: clip;
-            white-space: normal;
-            overflow-wrap: anywhere;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-size: 9.5px;
             padding-left: 2px !important;
             padding-right: 2px !important;
-            line-height: 1.35;
+            line-height: 1.2;
         }
 
-        .dtr-screen-table td.dtr-remarks-cell {
+
+
+        .dtr-screen-table td[data-dtr-remarks] {
+            white-space: normal;
             overflow: visible;
             text-overflow: clip;
-            white-space: normal;
             overflow-wrap: normal;
             word-break: normal;
-            line-height: 1.4;
+            font-size: 9.5px;
+            line-height: 1.2;
+            vertical-align: middle;
         }
 
         .dtr-reference-value {
@@ -312,9 +316,9 @@
             align-items: center;
             justify-content: center;
             max-width: 100%;
-            font-size: 8px;
+            font-size: inherit;
             font-weight: 700;
-            line-height: 1.05;
+            line-height: inherit;
             white-space: nowrap;
         }
 
@@ -467,7 +471,7 @@
                     <div class="grid flex-1 gap-4 sm:grid-cols-2">
                         <label class="relative block">
                             <span class="absolute -top-2 left-3 bg-white px-1 text-xs text-slate-500">Month</span>
-                            <select name="month" class="h-9 w-full rounded-lg border border-slate-300 bg-white pl-3 pr-8 py-1 text-xs outline-none focus:border-[#2b428f]">
+                            <select name="month" onchange="this.form.submit()" class="h-9 w-full rounded-lg border border-slate-300 bg-white pl-3 pr-8 py-1 text-xs outline-none focus:border-[#2b428f]">
                                 @foreach($months as $num => $name)
                                     <option value="{{ $num }}" {{ (int) $selectedMonth === $num ? 'selected' : '' }}>{{ $name }}</option>
                                 @endforeach
@@ -476,7 +480,7 @@
 
                         <label class="relative block">
                             <span class="absolute -top-2 left-3 bg-white px-1 text-xs text-slate-500">Year</span>
-                            <select name="year" class="h-9 w-full rounded-lg border border-slate-300 bg-white pl-3 pr-8 py-1 text-xs outline-none focus:border-[#2b428f]">
+                            <select name="year" onchange="this.form.submit()" class="h-9 w-full rounded-lg border border-slate-300 bg-white pl-3 pr-8 py-1 text-xs outline-none focus:border-[#2b428f]">
                                 @for($year = $startYear; $year <= $endYear; $year++)
                                     <option value="{{ $year }}" {{ (int) $selectedYear === $year ? 'selected' : '' }}>{{ $year }}</option>
                                 @endfor
@@ -485,9 +489,6 @@
                     </div>
 
                     <div class="flex gap-2 lg:shrink-0">
-                        <button type="submit" style="background-color: #2b428f;" class="inline-flex h-9 min-w-24 items-center justify-center rounded-xl px-4 text-xs font-bold uppercase tracking-wide text-white shadow">
-                            {{ __('Select') }}
-                        </button>
                         <a href="{{ $printDtrRoute }}" target="_blank" rel="noopener" style="background-color: #2b428f;" class="inline-flex h-9 min-w-24 items-center justify-center rounded-xl px-4 text-xs font-bold uppercase tracking-wide text-white shadow">
                             {{ __('Print') }}
                         </a>
@@ -574,10 +575,7 @@
                                         <tr class="hover:bg-slate-50">
                                             <td class="border border-slate-300 px-2 py-1">{{ $day->day }}</td>
                                             <td class="border border-slate-300 px-2 py-1">{{ $day->format('D') }}</td>
-                                            <td class="border border-slate-300 px-2 py-1 {{ ! $record?->time_in && isset($slotLabels['time_in']) ? 'dtr-reference-cell text-blue-700' : '' }}">@if($record?->time_in){{ $formatTime($record->time_in) }}@elseif(isset($slotLabels['time_in']))<x-dtr-reference :value="$slotLabels['time_in']" />@endif</td>
-                                            <td class="border border-slate-300 px-2 py-1 {{ ! $record?->am_out && isset($slotLabels['am_out']) ? 'dtr-reference-cell text-blue-700' : '' }}">@if($record?->am_out){{ $formatTime($record->am_out) }}@elseif(isset($slotLabels['am_out']))<x-dtr-reference :value="$slotLabels['am_out']" />@endif</td>
-                                            <td class="border border-slate-300 px-2 py-1 {{ ! $record?->pm_in && isset($slotLabels['pm_in']) ? 'dtr-reference-cell text-blue-700' : '' }}">@if($record?->pm_in){{ $formatTime($record->pm_in) }}@elseif(isset($slotLabels['pm_in']))<x-dtr-reference :value="$slotLabels['pm_in']" />@endif</td>
-                                            <td class="border border-slate-300 px-2 py-1 {{ ! $record?->time_out && isset($slotLabels['time_out']) ? 'dtr-reference-cell text-blue-700' : '' }}">@if($record?->time_out){{ $formatTime($record->time_out) }}@elseif(isset($slotLabels['time_out']))<x-dtr-reference :value="$slotLabels['time_out']" />@endif</td>
+                                            <x-dtr-time-slots :record="$record" :labels="$slotLabels" />
                                             <td class="border border-slate-300 px-2 py-1"></td>
                                             <td class="border border-slate-300 px-2 py-1"></td>
                                             <td class="border border-slate-300 px-2 py-1">{{ $hours }}</td>
@@ -585,7 +583,7 @@
                                             <td class="border border-slate-300 px-2 py-1">{{ $record && $calculator->overtimeMinutes($record, $employee) > 0 ? number_format($calculator->overtimeMinutes($record, $employee) / 60, 2) : '' }}</td>
                                             <td class="dtr-duration-cell border border-slate-300 py-1">{{ $lateMinutes > 0 ? number_format($lateMinutes, 2) . ' min' : '' }}</td>
                                             <td class="dtr-duration-cell border border-slate-300 py-1">{{ $undertimeMinutes > 0 ? number_format($undertimeMinutes, 2) . ' min' : '' }}</td>
-                                            <td class="dtr-remarks-cell border border-slate-300 px-2 py-1 text-left">{{ ($isWeekend && $blankDay) || $isDataVisible ? $remarks : '' }}</td>
+                                            <td data-dtr-remarks title="{{ $approvedEvent['document_remarks'] ?? '' }}" class="border border-slate-300 px-2 py-1">{{ $approvedEvent['document_remarks'] ?? '' }}</td>
                                         </tr>
                                     @endforeach
                                 </tbody>
@@ -628,10 +626,6 @@
                                     <tr>
                                         <td colspan="3" class="border border-slate-300 px-3 py-2 text-center">Equivalent Days Present</td>
                                         <td class="border border-slate-300 px-3 py-2 text-center font-bold">{{ $isDataVisible ? number_format($monthlyEquivalentDays, 2) : '' }}</td>
-                                    </tr>
-                                    <tr>
-                                        <th class="border border-slate-300 px-3 py-2 text-left">Remarks</th>
-                                        <td colspan="3" class="border border-slate-300 px-3 py-2">&nbsp;</td>
                                     </tr>
                                 </tbody>
                             </table>
@@ -759,10 +753,7 @@
                                                     @endphp
                                                     <tr>
                                                         <td>{{ $dayRow['day_number'] }}</td>
-                                                        <td @if(! $record?->time_in && isset($slotLabels['time_in'])) style="font-size:4.8pt; line-height:1.05; overflow-wrap:anywhere; word-break:break-word;" @endif>{{ $record?->time_in ? $formatTime($record->time_in) : ($slotLabels['time_in'] ?? '') }}</td>
-                                                        <td @if(! $record?->am_out && isset($slotLabels['am_out'])) style="font-size:4.8pt; line-height:1.05; overflow-wrap:anywhere; word-break:break-word;" @endif>{{ $record?->am_out ? $formatTime($record->am_out) : ($slotLabels['am_out'] ?? '') }}</td>
-                                                        <td @if(! $record?->pm_in && isset($slotLabels['pm_in'])) style="font-size:4.8pt; line-height:1.05; overflow-wrap:anywhere; word-break:break-word;" @endif>{{ $record?->pm_in ? $formatTime($record->pm_in) : ($slotLabels['pm_in'] ?? '') }}</td>
-                                                        <td @if(! $record?->time_out && isset($slotLabels['time_out'])) style="font-size:4.8pt; line-height:1.05; overflow-wrap:anywhere; word-break:break-word;" @endif>{{ $record?->time_out ? $formatTime($record->time_out) : ($slotLabels['time_out'] ?? '') }}</td>
+                                                        <x-dtr-time-slots :record="$record" :labels="$slotLabels" mode="paper" />
                                                         <td>{{ $dayRow['undertime_hours'] }}</td>
                                                         <td>{{ $dayRow['undertime_minutes'] }}</td>
                                                     </tr>

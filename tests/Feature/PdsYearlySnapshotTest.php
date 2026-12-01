@@ -63,7 +63,7 @@ test('employee can select and view a historical yearly PDS snapshot', function (
     $this->actingAs($hr)->get(route('employees.show', [
         'employee' => $employee, 'tab' => 'saln', 'pds_year' => 2025, 'saln_year' => 2025,
     ]))->assertOk()
-        ->assertSee('Saved PDS for 2025')
+        ->assertSee('Search PDS records...')
         ->assertSee(route('employees.pds.print', ['employee' => $employee, 'year' => 2025]))
         ->assertSee('Dec 31, 2025')
         ->assertDontSee('Dec 31, 2026');
@@ -83,13 +83,13 @@ test('updating the PDS retains only approved values in the current year snapshot
         'user_id' => $user->id,
     ]);
 
-    $this->actingAs($user)->put(route('pds.update'), [
+    $this->actingAs($user)->put(route('pds.update'), completePdsRequest($user->employee, [
         'personal' => [
             'surname' => 'Yoon',
             'firstname' => 'Min',
             'email_address' => 'min@example.com',
         ],
-    ])->assertRedirect(route('pds.edit'));
+    ]))->assertRedirect(route('pds.edit'));
 
     $snapshot = PdsSnapshot::firstOrFail();
     expect($snapshot->year)->toBe(2026)

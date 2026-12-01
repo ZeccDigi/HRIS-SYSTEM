@@ -151,7 +151,7 @@
             <div class="flex min-w-0 items-center justify-center">
                 <span
                     class="h-3 w-3 shrink-0 rounded-full {{ $approvalDotClass($hrStatus) }}"
-                    title="{{ __('Leave Certification') }}: {{ ucfirst($hrStatus) }}"
+                    title="{{ __('Leave Certification') }}: {{ ($hrStatus === 'pending' ? 'To Review' : ucfirst($hrStatus)) }}"
                 ></span>
             </div>
         </td>
@@ -161,7 +161,7 @@
             <div class="flex min-w-0 items-center justify-center">
                 <span
                     class="h-3 w-3 shrink-0 rounded-full {{ $approvalDotClass($chiefStatus) }}"
-                    title="{{ __('Recommending Approval') }}: {{ ucfirst($chiefStatus) }}"
+                    title="{{ __('Recommending Approval') }}: {{ ($chiefStatus === 'pending' ? 'To Review' : ucfirst($chiefStatus)) }}"
                 ></span>
             </div>
         </td>
@@ -171,16 +171,16 @@
             <div class="flex min-w-0 items-center justify-center">
                 <span
                     class="h-3 w-3 shrink-0 rounded-full {{ $approvalDotClass($rdStatus) }}"
-                    title="{{ __('Approval') }}: {{ ucfirst($rdStatus) }}"
+                    title="{{ __('Approval') }}: {{ ($rdStatus === 'pending' ? 'To Review' : ucfirst($rdStatus)) }}"
                 ></span>
             </div>
         </td>
 {{-- Status --}}
        <td class="px-2 py-3 text-center align-middle">
             <span
-                class="inline-flex rounded-full px-2.5 py-1 text-[10px] font-bold uppercase {{ $statusClass }}"
+                class="inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-[10px] font-bold uppercase {{ $statusClass }}"
             >
-                {{ ucfirst($displayStatus) }}
+                {{ ($displayStatus === 'pending' ? 'To Review' : ucfirst($displayStatus)) }}
             </span>
         </td>
         {{-- Actions --}}
@@ -209,7 +209,8 @@
             <i class="fa-solid fa-print text-sm"></i>
         </a>
 
-        @if(in_array(strtolower(auth()->user()->role ?? ''), ['admin', 'hrstaff', 'hr staff'], true))
+        <x-personal-archive-action category="leave" :record="$leaf" />
+                @if(in_array(strtolower(auth()->user()->role ?? ''), ['admin', 'hrstaff', 'hr staff'], true))
             {{-- Archive --}}
             <form action="{{ route('leave-applications.destroy', $leaf) }}" method="POST" class="inline-block" data-archive-question="{{ __('Archive this leave application?') }}">
                 @csrf

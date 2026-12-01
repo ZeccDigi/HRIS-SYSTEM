@@ -66,3 +66,25 @@ test('Chief and RD rejection are allowed only at their stage and remain final', 
     $this->put($url, ['status' => 'approved'])->assertForbidden();
     expect($second->fresh()->status)->toBe('rejected');
 });
+
+test('chief must provide remarks before rejecting leave at the correct stage', function () {
+    [$users, $leave] = leaveSequenceFixture();
+    $url = route('leave-applications.update', $leave);
+    $this->actingAs($users['hrstaff'])->put($url, ['status'=>'approved'])->assertSessionHasNoErrors();
+    foreach (['', '   '] as $reason) {
+        $this->actingAs($users['chief'])->putJson($url, ['status'=>'rejected','remarks'=>$reason])->assertUnprocessable()->assertJsonValidationErrors('remarks');
+        expect($leave->fresh()->status)->toBe('pending');
+    }
+});
+
+test('HR can return a leave application for correction and the employee can edit it again', function () {
+    [$users, $leave] = leaveSequenceFixture();
+    $url = route('leave-applications.update', $leave);
+
+    $this->actingAs($users['hrstaff'])->putJson($url, ['status' => 'returned'])->assertUnprocessable()->assertJsonValidationErrors('remarks');
+    $this->put($url, ['status' => 'returned', 'remarks' => 'Please attach the supporting document.'])->assertRedirect();
+
+    expect($leave->fresh()->status)->toBe('returned')
+        ->and($leave->fresh()->hrstaff_status)->toBe('returned')
+        ->and($leave->fresh()->canBeEditedBy($users['employee']->employee))->toBeTrue();
+});

@@ -7,7 +7,7 @@
         : 'rounded-xl border-slate-200 shadow-sm hover:bg-slate-50';
 @endphp
 
-<a href="{{ $href }}" {{ $attributes->class(["inline-flex h-9 shrink-0 items-center justify-center gap-2 border bg-white px-4 text-xs font-semibold text-blue-800 transition focus-visible:ring-2 focus-visible:ring-blue-600", $appearance]) }}>
+<a href="{{ $href }}" {{ $attributes->class(["inline-flex h-9 shrink-0 items-center justify-center gap-2 border bg-white px-4 font-semibold text-blue-800 transition focus-visible:ring-2 focus-visible:ring-blue-600", $appearance, $isEdit ? 'text-xs' : 'text-sm']) }}>
     @if($isEdit)
         <i class="fa-solid fa-pen text-xs" aria-hidden="true"></i>
         {{ __('Edit') }}

@@ -40,7 +40,7 @@ test('monetization uses approved government PDS salary and snapshots it against 
     expect((float) $leave->monetization_salary)->toBe(31705.0)->and($leave->monetization_salary_step)->toBe('Step 1');
     $employee->forceFill(['pds_approved_data' => ['relations' => ['pdsWorkExperiences' => [[...$row, 'monthly_salary' => 35000]]]]])->save();
     expect((float) $leave->fresh()->monetization_salary)->toBe(31705.0);
-    $this->get(route('leaves.create'))->assertOk()->assertSee('HR-approved PDS');
+    $this->get(route('leaves.create'))->assertOk()->assertSee('Highest monthly salary received');
     $employee->forceFill(['pds_approved_data' => ['relations' => ['pdsWorkExperiences' => []]]])->save();
     $user->unsetRelation('employee');
     $this->get(route('leaves.create'))->assertOk()->assertSee('No salary recorded in the PDS');
@@ -57,13 +57,13 @@ test('PDS saves the configured step amount as a draft until HR publishes work ex
     expect($yearSelect[0] ?? '')->toContain('value="2026"', 'value="2025"', 'Select year');
     SalaryRate::create(['year' => 2026, 'salary_grade' => 'SG 11', 'salary_step' => 'Step 2', 'monthly_salary' => 31820, 'is_active' => true]);
     $row = ['date_from' => '2026-01-01', 'position_title' => 'Officer', 'company' => 'DMW', 'salary_grade' => 'SG 11', 'salary_step' => 'Step 2', 'salary_schedule_year' => 2026, 'monthly_salary' => 1, 'is_gov_service' => 1];
-    $this->actingAs($user)->put(route('pds.update'), ['work_experience' => [$row]])->assertSessionHasNoErrors();
+    $this->actingAs($user)->put(route('pds.update'), completePdsRequest($employee, ['work_experience' => [$row]]))->assertSessionHasNoErrors();
     expect((float) $employee->pdsWorkExperiences()->firstOrFail()->monthly_salary)->toBe(31820.0)
         ->and(app(SalaryScheduleService::class)->approvedSalary($employee->fresh()))->toBeNull();
     app(\App\Services\PdsSnapshotService::class)->publishSections($employee->fresh(), ['Work Experience']);
     expect(app(SalaryScheduleService::class)->approvedSalary($employee->fresh())['amount'])->toBe(31820.0);
     $this->get(route('pds.edit'))->assertOk()->assertSee('Salary Year')->assertSee('salaryRateFor');
-    $this->put(route('pds.update'), ['work_experience' => [[...$row, 'salary_step' => 'Step 8']]])->assertSessionHasErrors('work_experience.0.salary_step');
+    $this->put(route('pds.update'), completePdsRequest($employee, ['work_experience' => [[...$row, 'salary_step' => 'Step 8']]]))->assertSessionHasErrors('work_experience.0.salary_step');
 });
 
 test('monetization selects the highest approved government salary excluding future work and private employment', function () {

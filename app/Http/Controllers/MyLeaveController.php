@@ -147,9 +147,9 @@ class MyLeaveController extends Controller
         $employee?->ensureLeaveCredits(now()->year);
 
         $employee?->loadMissing(['pdsPersonal', 'pdsQuestionnaire', 'pdsChildren']);
-        $leaveTypes = $this->eligibleLeaveTypes($employee);
+        $leaveTypes = LeaveType::where('is_active', true)->orderBy('name')->get();
         $credits = $employee?->leaveCredits->keyBy('leave_type_id') ?? collect();
-        $leaveTypePicker = $this->leaveTypePickerData($leaveTypes, $credits);
+        $leaveTypePicker = $this->leaveTypePickerData($leaveTypes, $credits, $employee);
         $holidayDates = $this->holidayDates();
 
         $monetizationSalarySource = $employee ? app(\App\Services\SalaryScheduleService::class)->approvedSalary($employee) : null;
@@ -178,7 +178,9 @@ class MyLeaveController extends Controller
             'leave_detail' => $this->leaveDetailTextRules($leaveType),
             'monetization_requested' => $this->monetizationRules($leaveType),
             'commutation_requested' => 'required|boolean',
-            'attachment' => 'nullable|file|mimes:pdf|max:5120', // Max 5MB
+            'attachment' => 'nullable|file|mimes:pdf|mimetypes:application/pdf|max:20480', // Max 20MB
+            'attachments' => 'nullable|array|max:5',
+            'attachments.*' => 'file|mimes:pdf|mimetypes:application/pdf|max:20480',
         ]);
 
         $leaveType = LeaveType::findOrFail($validated['leave_type_id']);
@@ -186,11 +188,8 @@ class MyLeaveController extends Controller
         $this->normalizeReason($validated, $leaveType);
         $this->validateLeaveEligibilityAndDates($request, $employee, $leaveType);
 
-            if ($request->hasFile('attachment')) {
-                $path = $request->file('attachment')->store('leave-attachments', 'documents');
-                $validated['attachment_path'] = $path;
-                $validated['attachment_original_name'] = $request->file('attachment')->getClientOriginalName();
-            }
+        unset($validated['attachment'], $validated['attachments']);
+        $validated = [...$validated, ...$this->processLeaveAttachments($request)];
 
         // Calculate duration and reserved credits (pending)
         $duration = LeaveRequest::calculateBusinessDays($validated['start_date'], $validated['end_date']);
@@ -331,9 +330,9 @@ class MyLeaveController extends Controller
         abort_unless($leaf->canBeEditedBy($employee), 403);
 
         $employee->loadMissing(['pdsPersonal', 'pdsQuestionnaire', 'pdsChildren']);
-        $leaveTypes = $this->eligibleLeaveTypes($employee);
+        $leaveTypes = LeaveType::where('is_active', true)->orderBy('name')->get();
         $credits = $employee->leaveCredits->keyBy('leave_type_id');
-        $leaveTypePicker = $this->leaveTypePickerData($leaveTypes, $credits);
+        $leaveTypePicker = $this->leaveTypePickerData($leaveTypes, $credits, $employee, $leaf->id);
         $holidayDates = $this->holidayDates();
 
         $monetizationSalarySource = app(\App\Services\SalaryScheduleService::class)->approvedSalary($employee);
@@ -360,7 +359,11 @@ class MyLeaveController extends Controller
             'leave_detail' => $this->leaveDetailTextRules($leaveType),
             'monetization_requested' => $this->monetizationRules($leaveType),
             'commutation_requested' => 'required|boolean',
-            'attachment' => 'nullable|file|mimes:pdf|max:5120',
+            'attachment' => 'nullable|file|mimes:pdf|mimetypes:application/pdf|max:20480',
+            'attachments' => 'nullable|array|max:5',
+            'attachments.*' => 'file|mimes:pdf|mimetypes:application/pdf|max:20480',
+            'remove_attachments' => 'nullable|array',
+            'remove_attachments.*' => 'string|max:512',
         ]);
 
         $leaveType = LeaveType::findOrFail($validated['leave_type_id']);
@@ -392,17 +395,27 @@ class MyLeaveController extends Controller
         $typeAvailableBalance = $this->selectedTypeAvailableBalance($employee, $leaveType, $leaveYear, $duration, $leaf->id);
         $isPaid = (bool) $validated['is_paid'] && $availableBalance >= $duration && $typeAvailableBalance >= $duration;
 
-        if ($request->hasFile('attachment')) {
-            $validated['attachment_path'] = $request->file('attachment')->store('leave-attachments', 'documents');
-            $validated['attachment_original_name'] = $request->file('attachment')->getClientOriginalName();
-        }
-        unset($validated['attachment']);
+        unset($validated['attachment'], $validated['attachments'], $validated['remove_attachments']);
+        $validated = [...$validated, ...$this->processLeaveAttachments($request, $leaf)];
 
-        \Illuminate\Support\Facades\DB::transaction(function () use ($leaf, $employee, $validated, $isPaid) {
+        $wasReturned = false;
+        \Illuminate\Support\Facades\DB::transaction(function () use ($leaf, $employee, $validated, $isPaid, &$wasReturned) {
             $current = LeaveRequest::query()->lockForUpdate()->findOrFail($leaf->id);
             abort_unless($current->canBeEditedBy($employee), 403);
-            $current->update([...$validated, 'is_paid' => $isPaid]);
+            $wasReturned = $current->status === 'returned';
+            $current->update([
+                ...$validated,
+                'is_paid' => $isPaid,
+                'status' => $wasReturned ? 'pending' : $current->status,
+                'hrstaff_status' => $wasReturned ? 'pending' : $current->hrstaff_status,
+                'approved_by_hrstaff' => $wasReturned ? null : $current->approved_by_hrstaff,
+            ]);
         });
+
+        if ($wasReturned) {
+            $hrUsers = User::whereHas('employee', fn ($query) => $query->whereIn('account_role', ['hrstaff', 'admin']))->get();
+            Notification::send($hrUsers, new LeaveRequestNotification($leaf->fresh()));
+        }
 
         AuditLogListener::logActivity(
             'Update Leave Application',
@@ -411,7 +424,7 @@ class MyLeaveController extends Controller
             auth()->user()
         );
 
-        $message = 'Leave request updated successfully.';
+        $message = $wasReturned ? 'Leave request corrected and resubmitted for HR review.' : 'Leave request updated successfully.';
         if ((bool) $validated['is_paid'] && ! $isPaid) {
             $message .= ' It was automatically marked as without pay because the available credit is insufficient.';
         }
@@ -494,13 +507,29 @@ class MyLeaveController extends Controller
         if (!$salary) throw \Illuminate\Validation\ValidationException::withMessages(['monetization_salary' => 'No salary recorded in the PDS']);
         // Resolve again on submission; never accept a salary supplied by the browser.
         $request->merge(['monetization_salary' => $salary['amount']]);
+        $service = app(\App\Services\LeaveMonetizationService::class);
+        $allowedBases = $service->options(true)->pluck('value')->all();
+        if (empty($allowedBases)) {
+            $allowedBases = ['regular', 'exceptional'];
+        }
+        $existingAttachments = $existing ? $existing->allAttachments() : [];
+        $removedPaths = array_filter((array) $request->input('remove_attachments', []), 'is_string');
+        $remainingExisting = array_values(array_filter(
+            $existingAttachments,
+            fn ($item) => ! in_array($item['path'] ?? '', $removedPaths, true)
+        ));
+        $needsAttachment = count($remainingExisting) === 0 && $service->requiresAttachment($request->input('monetization_basis'));
         $data = $request->validate([
             'leave_type_id' => 'required|exists:leave_types,id',
-            'monetization_basis' => 'required|in:regular,exceptional',
+            'monetization_basis' => ['required', 'string', \Illuminate\Validation\Rule::in($allowedBases)],
             'monetization_days' => 'required|numeric|decimal:0,3|min:0.001|max:9999',
             'monetization_salary' => 'required|numeric|decimal:0,2|gt:0|max:10000000',
 
-            'attachment' => ($existing?->attachment_path ? 'nullable' : 'required_if:monetization_basis,exceptional').'|file|mimes:pdf|max:5120',
+            'attachment' => 'nullable|file|mimes:pdf|mimetypes:application/pdf|max:20480',
+            'attachments' => ($needsAttachment && ! $request->hasFile('attachment') ? 'required' : 'nullable').'|array|max:5',
+            'attachments.*' => 'file|mimes:pdf|mimetypes:application/pdf|max:20480',
+            'remove_attachments' => 'nullable|array',
+            'remove_attachments.*' => 'string|max:512',
         ]);
         $data = [...$data, 'monetization_salary_grade' => $salary['grade'], 'monetization_salary_step' => $salary['step'], 'monetization_salary_year' => $salary['year']];
         $type = LeaveType::findOrFail($data['leave_type_id']);
@@ -518,17 +547,14 @@ class MyLeaveController extends Controller
             $service = app(\App\Services\LeaveMonetizationService::class);
             $year = $current?->date_filed?->year ?? now()->year;
             $available = $service->validateCredits($employee, $type, $data, $year, $current?->id);
-            $values = collect($data)->except('attachment')->all();
+            $values = collect($data)->except(['attachment', 'attachments', 'remove_attachments'])->all();
             $values = [...$values, 'is_monetization' => true, 'start_date' => null, 'end_date' => null,
                 'leave_detail_type' => null, 'leave_detail' => null, 'reason' => 'Monetization of Leave Credits',
                 'is_paid' => true, 'commutation_requested' => true,
-                'monetization_factor' => \App\Services\LeaveMonetizationService::FACTOR, 'monetization_justification' => null,
-                'monetization_amount' => $service->amount((float) $data['monetization_salary'], (float) $data['monetization_days']),
+                'monetization_factor' => (string) $service->factor($data['monetization_basis']), 'monetization_justification' => null,
+                'monetization_amount' => $service->amount((float) $data['monetization_salary'], (float) $data['monetization_days'], $data['monetization_basis']),
                 'monetization_credit_before' => $available, 'monetization_credit_after' => round($available - (float) $data['monetization_days'], 3)];
-            if ($request->hasFile('attachment')) {
-                $values['attachment_path'] = $request->file('attachment')->store('leave-attachments', 'documents');
-                $values['attachment_original_name'] = $request->file('attachment')->getClientOriginalName();
-            }
+            $values = [...$values, ...$this->processLeaveAttachments($request, $current)];
             if ($current) { $current->update($values); return $current; }
             return $employee->leaveRequests()->create([...$values, 'date_filed' => now()]);
         });
@@ -684,14 +710,15 @@ class MyLeaveController extends Controller
         ], true);
     }
 
-    private function leaveTypePickerData(Collection $leaveTypes, $credits)
+    private function leaveTypePickerData(Collection $leaveTypes, $credits, $employee, ?int $exceptId = null)
     {
-        return $leaveTypes->keyBy('id')->map(function (LeaveType $type) use ($credits) {
+        return $leaveTypes->keyBy('id')->map(function (LeaveType $type) use ($credits, $employee, $exceptId) {
             return [
                 'name' => $type->name,
                 'description' => $type->description,
                 'legal_basis' => $type->legal_basis,
                 'balance' => (float) ($credits[$type->id]->balance ?? 0),
+                'monetization' => app(\App\Services\LeaveMonetizationService::class)->availability($employee, $type, now()->year, $exceptId),
                 'credit_note' => $this->creditNoteForLeaveType($type),
                 'date_policy' => $this->datePolicyForLeaveType($type),
                 'date_help' => '',
@@ -783,5 +810,56 @@ class MyLeaveController extends Controller
         $perPage = (int) $request->query('per_page', 5);
 
         return in_array($perPage, [5, 10, 20, 50], true) ? $perPage : 5;
+    }
+
+    private function processLeaveAttachments(Request $request, ?LeaveRequest $existing = null): array
+    {
+        $items = $existing ? $existing->allAttachments() : [];
+
+        $removedPaths = array_filter((array) $request->input('remove_attachments', []), 'is_string');
+        if (! empty($removedPaths)) {
+            $items = array_values(array_filter(
+                $items,
+                fn ($item) => ! in_array($item['path'] ?? '', $removedPaths, true)
+            ));
+        }
+
+        $uploadedFiles = [];
+        if ($request->hasFile('attachments')) {
+            foreach ((array) $request->file('attachments') as $file) {
+                if ($file && $file->isValid()) {
+                    $uploadedFiles[] = $file;
+                }
+            }
+        }
+        if ($request->hasFile('attachment')) {
+            $single = $request->file('attachment');
+            if ($single && $single->isValid()) {
+                $uploadedFiles[] = $single;
+            }
+        }
+
+        foreach ($uploadedFiles as $file) {
+            $items[] = [
+                'path' => $file->store('leave-attachments', 'documents'),
+                'name' => $file->getClientOriginalName(),
+            ];
+        }
+
+        if (empty($uploadedFiles) && empty($removedPaths)) {
+            return [];
+        }
+
+        $first = $items[0] ?? null;
+        $result = [
+            'attachment_path' => $first['path'] ?? null,
+            'attachment_original_name' => $first['name'] ?? null,
+        ];
+
+        if (\Illuminate\Support\Facades\Schema::hasColumn('leave_requests', 'attachments')) {
+            $result['attachments'] = ! empty($items) ? array_values($items) : null;
+        }
+
+        return $result;
     }
 }

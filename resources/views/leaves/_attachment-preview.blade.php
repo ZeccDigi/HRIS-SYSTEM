@@ -1,1 +1,3 @@
-<x-supporting-document :path="$leaveRequest->attachment_path" :original-name="$leaveRequest->attachment_original_name" />
+@foreach($leaveRequest->allAttachments() as $attachment)
+    <x-supporting-document :path="$attachment['path']" :original-name="$attachment['name']" />
+@endforeach

@@ -37,13 +37,12 @@ class CreditHistoryController extends Controller
 
     private function coc(Request $request, Employee $employee): JsonResponse
     {
-        $data = $request->validate(['year' => 'required|integer|min:2000|max:2100']);
-        $page = CtoRequest::withTrashed()->with(['recordedBy.employee', 'regionalDirector'])
+        $data = $request->validate(['year' => 'required|integer|min:2000|max:2100', 'search' => 'nullable|string|max:200']);
+        $query = CtoRequest::withTrashed()->with(['recordedBy.employee', 'regionalDirector'])
             ->where('employee_id', $employee->id)->where('status', 'approved')
             ->whereNotNull('cto_balance_after')->whereYear('date_start', $data['year'])
-            ->orderByDesc('credits_posted_at')->orderByDesc('id')->paginate(10);
-        return response()->json([
-            'rows' => $page->getCollection()->map(function ($entry) {
+            ->orderByDesc('credits_posted_at')->orderByDesc('id');
+        $formatEntry = function ($entry) {
                 $actor = $entry->credit_source === 'hr_direct' ? $entry->recordedBy?->employee : $entry->regionalDirector;
                 $actorName = $actor ? trim(implode(' ', array_filter([$actor->firstname, $actor->middlename, $actor->lastname]))) : ($entry->recordedBy?->name ?? '--');
                 $schedule = $entry->date_start?->format('M d, Y') ?? '--';
@@ -53,7 +52,17 @@ class CreditHistoryController extends Controller
                     'operation' => $entry->type === 'earn' ? 'add' : 'deduct', 'amount' => (float) $entry->hours,
                     'balance' => (float) $entry->cto_balance_after, 'staff' => $actorName, 'position' => $actor?->position ?? '',
                     'remarks' => $entry->reference.' · '.($entry->credit_source === 'hr_direct' ? 'HR credit addition' : ($entry->type === 'earn' ? 'Approved COC' : 'Approved CTO'))];
-            })->values(), 'page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(),
+            };
+        $search = mb_strtolower(trim($data['search'] ?? ''));
+        if ($search !== '') {
+            $rows = $query->get()->map($formatEntry)->filter(fn ($row) => str_contains(mb_strtolower(implode(' ', $row)), $search))->values();
+            $page = new \Illuminate\Pagination\LengthAwarePaginator($rows->forPage(max(1, $request->integer('page', 1)), 10)->values(), $rows->count(), 10, max(1, $request->integer('page', 1)));
+        } else {
+            $page = $query->paginate(10);
+            $page->setCollection($page->getCollection()->map($formatEntry));
+        }
+        return response()->json([
+            'rows' => $page->getCollection()->values(), 'page' => $page->currentPage(), 'last_page' => $page->lastPage(), 'total' => $page->total(),
         ]);
     }
 }

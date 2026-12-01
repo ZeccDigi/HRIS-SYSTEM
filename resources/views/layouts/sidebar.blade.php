@@ -90,7 +90,7 @@
 
             @if($isApproved)
                 @if($sidebarRole === 'employee')
-                    <x-sidebar-dropdown label="{{ __('My Account') }}" :active="request()->routeIs(['pds.*', 'salns.*', 'ildp.*', 'leaves.*', 'my-dtr.*', 'locator-slips.*']) || (request()->routeIs('travel-orders.*') && ! $isTarManagementView) || (request()->routeIs('my-cto.*') && ! $isCtoManagedDetail)">
+                    <x-sidebar-dropdown label="{{ __('My Account') }}" :active="request()->routeIs(['pds.*', 'salns.*', 'core-time.*', 'ildp.*', 'leaves.*', 'my-dtr.*', 'locator-slips.*']) || (request()->routeIs('travel-orders.*') && ! $isTarManagementView) || (request()->routeIs('my-cto.*') && ! $isCtoManagedDetail)">
                         <x-slot name="icon">
                             <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"
                                 xmlns="http://www.w3.org/2000/svg">
@@ -105,6 +105,10 @@
 
                         <x-sidebar-link :href="route('salns.index')" :active="request()->routeIs('salns.*')" class="text-xs">
                             {{ __('SALN') }}
+                        </x-sidebar-link>
+
+                        <x-sidebar-link :href="route('core-time.index')" :active="request()->routeIs('core-time.*')" class="text-xs">
+                            {{ __('Core Time') }}
                         </x-sidebar-link>
 
                         <x-sidebar-link :href="route('locator-slips.index')" :active="request()->routeIs('locator-slips.*')" class="text-xs">
@@ -150,6 +154,22 @@
                         {{ __('Manage Employee') }}
                     </x-sidebar-link>
                 @endif
+
+                @if(in_array($sidebarRole, ['admin', 'hrstaff', 'hr staff'], true))
+                    <x-sidebar-link :href="route('hr.documents.index')" :active="request()->routeIs('hr.documents.*')">
+                        <x-slot name="icon"><svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M8 3h8l4 4v14H4V3h4zm8 0v5h4M8 12h8M8 16h8"/></svg></x-slot>
+                        {{ __('Manage PDS') }}
+                    </x-sidebar-link>
+                    <x-sidebar-link :href="route('hr.saln.index')" :active="request()->routeIs('hr.saln.*')">
+                        <x-slot name="icon"><svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" stroke-linejoin="round" d="M8 3h8l4 4v14H4V3h4zm8 0v5h4M8 12h8M8 16h8"/></svg></x-slot>
+                        {{ __('Manage SALN') }}
+                    </x-sidebar-link>
+                    <x-sidebar-link :href="route('hr.core-time.index')" :active="request()->routeIs('hr.core-time.*')">
+                        <x-slot name="icon"><svg class="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2"/></svg></x-slot>
+                        {{ __('Manage Core Time') }}
+                    </x-sidebar-link>
+                @endif
+
 
                 @if(in_array(strtolower(auth()->user()->role ?? ''), ['admin', 'hrstaff', 'hr staff', 'chief', 'regionaldirector', 'regional director'], true))
                     <x-sidebar-link :href="route('leave-applications.index')" :active="request()->routeIs(['leave-applications.*'])">
@@ -242,20 +262,7 @@
                     </x-sidebar-link>
                 @endif
 
-                @if(in_array(strtolower(auth()->user()->role ?? ''), ['admin', 'hrstaff', 'hr staff'], true))
-                    <x-sidebar-link :href="route('audit-logs.login')" :active="request()->routeIs('audit-logs.*')">
-                        <x-slot name="icon">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
-                            </svg>
-                        </x-slot>
-                        {{ __('Audit Log') }}
-                    </x-sidebar-link>
-                    <x-sidebar-link :href="route('archive.index')" :active="request()->routeIs('archive.*')">
-                        <x-slot name="icon"><i class="fa-solid fa-box-archive" aria-hidden="true"></i></x-slot>
-                        {{ __('Archive') }}
-                    </x-sidebar-link>
-                @endif
+
 
                 
             </div>
@@ -280,19 +287,25 @@
             @endif
 
 
-            @if($isApproved && in_array(auth()->user()->role, ['admin', 'hrstaff', 'regionaldirector']))
-                <x-sidebar-link :href="route('utilities.index')" :active="request()->routeIs('utilities.*') || request()->routeIs('leave-types.*')">
-                    <x-slot name="icon">
-                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"
-                            xmlns="http://www.w3.org/2000/svg">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path>
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"></path>
-                        </svg>
-                    </x-slot>
-                    {{ __('Utilities') }}
+            @if($isApproved && in_array($sidebarRole, ['chief', 'regionaldirector', 'regional director', 'recordofficer', 'record officer'], true))
+                <x-sidebar-link :href="route('personal-archive.index')" :active="request()->routeIs('personal-archive.*')">
+                    <x-slot name="icon"><svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 8h16M5 8v12h14V8M3 4h18v4H3zM10 12h4"/></svg></x-slot>
+                    {{ __('Archive') }}
                 </x-sidebar-link>
+            @endif
+
+            @if($isApproved && in_array($sidebarRole, ['admin', 'hrstaff', 'hr staff'], true))
+                <x-sidebar-dropdown label="{{ __('System Configuration') }}" :active="request()->routeIs(['utilities.*', 'leave-types.*', 'holidays.*', 'audit-logs.*', 'archive.*', 'backups.*'])">
+                    <x-slot name="icon"><svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path stroke-linecap="round" d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="2" fill="white"/><circle cx="16" cy="12" r="2" fill="white"/><circle cx="10" cy="17" r="2" fill="white"/></svg></x-slot>
+                    @if(in_array($sidebarRole, ['admin', 'hrstaff', 'hr staff'], true))
+                        <x-sidebar-link :href="route('archive.index')" :active="request()->routeIs('archive.*')">{{ __('Archive') }}</x-sidebar-link>
+                        <x-sidebar-link :href="route('audit-logs.login')" :active="request()->routeIs('audit-logs.*')">{{ __('Audit Log') }}</x-sidebar-link>
+                    @endif
+                    @if($sidebarRole === 'admin')
+                        <x-sidebar-link :href="route('backups.index')" :active="request()->routeIs('backups.*')">{{ __('System Backups') }}</x-sidebar-link>
+                    @endif
+                    <x-sidebar-link :href="route('utilities.index')" :active="request()->routeIs(['utilities.*', 'leave-types.*', 'holidays.*'])">{{ __('Utilities') }}</x-sidebar-link>
+                </x-sidebar-dropdown>
             @endif
 
         </div>

@@ -123,7 +123,7 @@
                     <label for="tarStatusFilter" class="sr-only">{{ __('TAR Status') }}</label>
                     <select id="tarStatusFilter" x-model="travelType" @change="applyFilters()" class="block h-9 w-full rounded-lg border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
                         <option value="">{{ __('TAR Status') }}</option>
-                        <option value="pending">{{ __('Pending') }}</option>
+                        <option value="pending">{{ __('To Review') }}</option>
                         <option value="submitted">{{ __('Submitted') }}</option>
                         <option value="returned">{{ __('Returned') }}</option>
                         <option value="overdue">{{ __('Overdue') }}</option>
@@ -298,13 +298,13 @@
                         <thead class="border-b border-slate-300 bg-slate-50 [&_th]:bg-slate-50">
                             <tr>
                                 <th class="w-[11%] px-2 py-2.5 text-[10px] font-black uppercase tracking-wider text-gray-500">{{ __('Submitted') }}</th>
-                                <th class="w-[18%] px-2 py-2.5 text-[10px] font-black uppercase tracking-wider text-gray-500">{{ __('TA Stamp') }}</th>
-                                <th class="w-[18%] px-2 py-2.5 text-[10px] font-black uppercase tracking-wider text-gray-500">{{ __('Employee') }}</th>
+                                <th class="w-[16%] px-2 py-2.5 text-[10px] font-black uppercase tracking-wider text-gray-500">{{ __('TA Stamp') }}</th>
+                                <th class="w-[17%] px-2 py-2.5 text-[10px] font-black uppercase tracking-wider text-gray-500">{{ __('Employee') }}</th>
                                 <th class="w-[11%] px-2 py-2.5 text-center text-[10px] font-black uppercase tracking-wider text-gray-500">{{ __('Chief') }}</th>
                                 <th class="w-[12%] px-2 py-2.5 text-center text-[10px] font-black uppercase tracking-wider text-gray-500">{{ __('Regional Director') }}</th>
                                 <th class="w-[12%] px-2 py-2.5 text-[10px] font-black uppercase tracking-wider text-gray-500">{{ __('Deadline') }}</th>
                                 <th class="w-[11%] px-2 py-2.5 text-[10px] font-black uppercase tracking-wider text-gray-500">{{ __('TAR Status') }}</th>
-                                <th class="w-[7%] px-2 py-2.5 text-center text-[10px] font-black uppercase tracking-wider text-gray-500">{{ __('Action') }}</th>
+                                <th class="w-[10%] px-2 py-2.5 text-center text-[10px] font-black uppercase tracking-wider text-gray-500">{{ __('Action') }}</th>
                             </tr>
                         </thead>
                         <tbody id="reportsTravelOrderRows" class="divide-y divide-slate-200 bg-white">
@@ -473,22 +473,17 @@
                 <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" @click="closeApproveModal()"></div>
 
                 <div @click.stop class="relative z-10 w-full max-w-xs overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl">
-                    <div class="border-b border-slate-100 px-4 py-3">
+                    <div class="px-5 py-6 text-center">
                         <div>
                             <h2 class="text-base font-black text-slate-900">{{ __('Approve this travel authority?') }}</h2>
-                            <p class="mt-0.5 text-xs text-slate-500" x-text="approveModalTitle"></p>
                         </div>
                     </div>
 
-                    <div class="px-4 py-3 text-center">
-                        <p class="whitespace-pre-line text-xs leading-5 text-slate-600" x-text="approveModalDescription"></p>
-                    </div>
-
-                    <div class="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50 px-4 py-3 sm:flex-row sm:justify-end">
+                    <div class="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50 px-4 py-3 sm:flex-row sm:justify-between">
                         <button
                             type="button"
                             @click="closeApproveModal()"
-                            class="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-[11px] font-black uppercase tracking-widest text-slate-600 transition hover:bg-slate-100"
+                            class="inline-flex items-center justify-center rounded-lg border border-orange-300 bg-white px-3 py-2 text-[11px] font-black uppercase tracking-widest text-orange-600 transition hover:bg-orange-50"
                         >
                             {{ __('Cancel') }}
                         </button>
@@ -540,11 +535,11 @@
                         ></textarea>
                     </div>
 
-                    <div class="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50 px-4 py-3 sm:flex-row sm:justify-end">
+                    <div class="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50 px-4 py-3 sm:flex-row sm:justify-between">
                         <button
                             type="button"
                             @click="closeRejectModal()"
-                            class="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-[11px] font-black uppercase tracking-widest text-slate-600 transition hover:bg-slate-100"
+                            class="inline-flex items-center justify-center rounded-lg border border-orange-300 bg-white px-3 py-2 text-[11px] font-black uppercase tracking-widest text-orange-600 transition hover:bg-orange-50"
                         >
                             {{ __('Cancel') }}
                         </button>

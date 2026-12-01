@@ -51,7 +51,7 @@
         };
 
         /*
-         * review = Pending CTO table
+         * review = To Review CTO table
          * view   = All CTO table
          */
         $rowSection = ($actionMode ?? 'view') === 'review'
@@ -136,9 +136,9 @@
             <div class="flex items-center justify-center">
                 <span
                     class="h-2.5 w-2.5 shrink-0 rounded-full {{ $approvalDotClass($hrStatus) }}"
-                    title="{{ ucfirst($hrStatus) }}"
+                    title="{{ ($hrStatus === 'pending' ? 'To Review' : ucfirst($hrStatus)) }}"
                     aria-label="{{ __('Human Resource status: :status', [
-                        'status' => ucfirst($hrStatus),
+                        'status' => ($hrStatus === 'pending' ? 'To Review' : ucfirst($hrStatus)),
                     ]) }}"
                 ></span>
             </div>
@@ -149,9 +149,9 @@
             <div class="flex items-center justify-center">
                 <span
                     class="h-2.5 w-2.5 shrink-0 rounded-full {{ $approvalDotClass($chiefStatus) }}"
-                    title="{{ ucfirst($chiefStatus) }}"
+                    title="{{ ($chiefStatus === 'pending' ? 'To Review' : ucfirst($chiefStatus)) }}"
                     aria-label="{{ __('Chief status: :status', [
-                        'status' => ucfirst($chiefStatus),
+                        'status' => ($chiefStatus === 'pending' ? 'To Review' : ucfirst($chiefStatus)),
                     ]) }}"
                 ></span>
             </div>
@@ -162,9 +162,9 @@
             <div class="flex items-center justify-center">
                 <span
                     class="h-2.5 w-2.5 shrink-0 rounded-full {{ $approvalDotClass($rdStatus) }}"
-                    title="{{ ucfirst($rdStatus) }}"
+                    title="{{ ($rdStatus === 'pending' ? 'To Review' : ucfirst($rdStatus)) }}"
                     aria-label="{{ __('Regional Director status: :status', [
-                        'status' => ucfirst($rdStatus),
+                        'status' => ($rdStatus === 'pending' ? 'To Review' : ucfirst($rdStatus)),
                     ]) }}"
                 ></span>
             </div>
@@ -173,9 +173,9 @@
         {{-- Status --}}
         <td class="px-2 py-3 text-center align-middle">
             <span
-                class="inline-flex max-w-full whitespace-normal break-words rounded-full border px-2 py-1 text-center text-[10px] font-bold uppercase leading-4 {{ $statusColor }}"
+                class="inline-flex whitespace-nowrap rounded-full border px-2 py-1 text-center text-[10px] font-bold uppercase leading-4 {{ $statusColor }}"
             >
-                {{ ucfirst($requestStatus) }}
+                {{ ($requestStatus === 'pending' ? 'To Review' : ucfirst($requestStatus)) }}
             </span>
         </td>
 
@@ -206,6 +206,7 @@
                     <i class="fa-solid fa-print text-sm"></i>
                 </a>
 
+                <x-personal-archive-action category="cto" :record="$request" />
                 @if(in_array(strtolower(auth()->user()->role ?? ''), ['admin', 'hrstaff', 'hr staff'], true))
                     <form action="{{ route('hr.cto.destroy', $request) }}" method="POST" class="inline-block" data-archive-question="{{ __('Archive this CTO request?') }}">
                         @csrf

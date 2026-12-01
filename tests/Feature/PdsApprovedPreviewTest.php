@@ -13,8 +13,8 @@ test('saved PDS drafts remain on the locked form but do not publish until HR app
     $employee->pdsFamily()->create(['spouse_surname' => 'APPROVED-FATHER']);
     $payload = ['personal' => ['surname' => 'DRAFT-SURNAME', 'firstname' => 'Ana'], 'family' => ['spouse_surname' => 'DRAFT-FATHER']];
     $this->actingAs($user)->get(route('pds.edit'))->assertOk()
-        ->assertSee('editing: false', false)->assertSee(':disabled="!editing"', false)->assertSee('Save Data');
-    $this->put(route('pds.update'), $payload)->assertSessionHasNoErrors()->assertRedirect(route('pds.edit'));
+        ->assertSee('editing: false', false)->assertSee(':disabled="!editing"', false)->assertSee('Submit PDS Update');
+    $this->put(route('pds.update'), completePdsRequest($employee, $payload))->assertSessionHasNoErrors()->assertRedirect(route('pds.edit'));
     $this->get(route('pds.edit'))->assertOk()->assertSee('DRAFT-SURNAME')->assertSee('DRAFT-FATHER')->assertSee('editing: false', false);
     $this->get(route('pds.print'))->assertOk()->assertSee('APPROVED-SURNAME')->assertSee('APPROVED-FATHER')
         ->assertDontSee('DRAFT-SURNAME')->assertDontSee('DRAFT-FATHER');
@@ -37,13 +37,13 @@ test('saved PDS drafts remain on the locked form but do not publish until HR app
     $this->actingAs($hr)->post($reviewUrl, ['section_name' => 'Family Background', 'status' => 'rejected', 'remarks' => 'Please verify'])->assertRedirect();
     $this->actingAs($user)->get(route('pds.print'))->assertOk()->assertSee('APPROVED-FATHER')->assertDontSee('DRAFT-FATHER');
     $payload['family']['spouse_surname'] = 'DRAFT-FATHER-RESUBMITTED';
-    $this->put(route('pds.update'), $payload)->assertRedirect();
+    $this->put(route('pds.update'), completePdsRequest($employee, $payload))->assertRedirect();
     $this->actingAs($hr)->post(route('pds-reviews.approve-all', $employee))->assertRedirect();
     $this->actingAs($user)->get(route('pds.print'))->assertOk()->assertSee('DRAFT-FATHER');
     expect(data_get($employee->pdsSnapshots()->where('year', now()->year)->first()->data, 'relations.pdsFamily.spouse_surname'))->toBe('DRAFT-FATHER-RESUBMITTED');
     // A second save must not replace the previously approved baseline.
     $payload['personal']['surname'] = 'SECOND-DRAFT';
-    $this->put(route('pds.update'), $payload)->assertRedirect();
+    $this->put(route('pds.update'), completePdsRequest($employee, $payload))->assertRedirect();
     $this->get(route('pds.print'))->assertOk()->assertSee('DRAFT-SURNAME')->assertDontSee('SECOND-DRAFT');
     expect(app(PdsSnapshotService::class)->employeeForYear($employee->fresh(), now()->year)->pdsPersonal->surname)->toBe('DRAFT-SURNAME');
 });
@@ -86,13 +86,10 @@ test('missing section review does not display a false pending badge', function (
     $employee = Employee::factory()->create(['account_role' => 'employee']);
     $employee->pdsPersonal()->create(['surname' => 'Test', 'firstname' => 'Ana']);
     $response = $this->actingAs($hr)->get(route('employees.pds.show', $employee))->assertOk();
-    $dom = new DOMDocument;
-    @$dom->loadHTML($response->getContent());
-    $xpath = new DOMXPath($dom);
-    $form = $xpath->query('//form[input[@name="section_name" and @value="Personal Information"]]')->item(0);
-    expect($form->textContent)->toContain('No pending updates')->not->toContain('Status: Pending');
+    $response->assertDontSee('No PDS update awaiting review.')->assertDontSee('PDS Review')->assertDontSee('name="section_name"', false);
     $employee->pdsSectionReviews()->create(['section_name' => 'Personal Information', 'status' => 'pending', 'changed_fields' => ['surname']]);
-    $this->get(route('employees.pds.show', $employee))->assertOk()->assertSee('Status: Pending');
+    $this->get(route('employees.pds.show', $employee))->assertOk()->assertSee('Approve All')->assertSee('Active Section:')->assertSee('data-pds-change-dot', false);
+
 });
 
 test('replacing a PDS signature retains the approved image until HR approval', function () {
@@ -104,10 +101,10 @@ test('replacing a PDS signature retains the approved image until HR approval', f
     \Illuminate\Support\Facades\Storage::disk('public')->put('employee-signatures/approved.png', 'existing image');
     $employee->pdsPersonal()->create(['surname' => 'Test', 'firstname' => 'Ana']);
     $employee->pdsGovId()->create(['signature_path' => 'employee-signatures/approved.png']);
-    $this->actingAs($user)->put(route('pds.update'), [
+    $this->actingAs($user)->put(route('pds.update'), completePdsRequest($employee, [
         'personal' => ['surname' => 'Test', 'firstname' => 'Ana'],
         'pds_signature' => \Illuminate\Http\UploadedFile::fake()->image('new.png'),
-    ])->assertSessionHasNoErrors()->assertRedirect();
+    ]))->assertSessionHasNoErrors()->assertRedirect();
     \Illuminate\Support\Facades\Storage::disk('public')->assertExists('employee-signatures/approved.png');
     $official = app(PdsSnapshotService::class)->employeeForYear($employee->fresh(), now()->year);
     expect($official->pdsGovId->signature_path)->toBe('employee-signatures/approved.png')

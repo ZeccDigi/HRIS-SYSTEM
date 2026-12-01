@@ -71,7 +71,7 @@
     <section class="rounded-3xl border border-gray-100 bg-white p-5 shadow-sm sm:p-7">
         <div class="mb-6 border-b border-gray-100 pb-5">
             <p class="text-[10px] font-black uppercase tracking-[0.18em] text-indigo-500">
-                {{ __('Current Review Stage') }}
+                {{ __('To Review') }}
             </p>
 
             <h3 class="mt-1 text-xl font-black text-gray-900">
@@ -80,14 +80,9 @@
         </div>
 
         <div>
-            <label
-                for="locator_review_remarks"
-                class="mb-2 block text-xs font-black uppercase tracking-widest text-gray-600"
-            >
-                {{ __('Remarks / Notes') }}
-            </label>
 
-            <textarea
+
+            <textarea data-review-remarks hidden maxlength="1000"
                 id="locator_review_remarks"
                 name="remarks"
                 rows="4"
@@ -96,9 +91,7 @@
                 placeholder="{{ __('Enter remarks or notes here...') }}"
             >{{ old('remarks') }}</textarea>
 
-            <p class="mt-2 text-xs text-gray-400">
-                {{ __('Remarks are optional when approving and required when rejecting.') }}
-            </p>
+
 
             @error('remarks')
                 <p class="mt-2 text-xs font-semibold text-red-600">
@@ -116,7 +109,7 @@
                 @csrf
                 @method('PATCH')
 
-                <button
+                <button data-review-action="reject" data-review-source="#locator_review_remarks"
                     type="button"
                     onclick="openLocatorDecisionModal('rejected')"
                     class="inline-flex min-w-44 items-center justify-center rounded-xl border border-red-300 bg-white px-6 py-3 text-xs font-black uppercase tracking-widest text-red-600 transition hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-300 focus:ring-offset-2"
@@ -135,7 +128,7 @@
                 @method('PATCH')
                 <input type="hidden" id="locator_approve_remarks" name="remarks" value="">
 
-                <button
+                <button data-review-action="approve" data-review-source="#locator_review_remarks"
                     type="button"
                     onclick="openLocatorDecisionModal('approved')"
                     class="inline-flex min-w-44 items-center justify-center rounded-xl bg-indigo-600 px-6 py-3 text-xs font-black uppercase tracking-widest text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2"
@@ -159,29 +152,20 @@
             ></div>
 
             <div class="relative z-10 w-full max-w-xs overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl">
-                <div class="border-b border-slate-100 px-4 py-3">
+                <div class="px-5 py-6 text-center">
                     <h2
                         id="locatorDecisionModalTitle"
                         class="text-base font-black text-slate-900"
                     ></h2>
 
-                    <p class="mt-0.5 text-xs text-slate-500">
-                        {{ __('ID: :id', ['id' => $locatorSlip->id]) }}
-                    </p>
                 </div>
 
-                <div class="px-4 py-3 text-center">
-                    <p
-                        id="locatorDecisionModalDescription"
-                        class="whitespace-pre-line text-xs leading-5 text-slate-600"
-                    ></p>
-                </div>
 
-                <div class="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50 px-4 py-3 sm:flex-row sm:justify-end">
+                <div class="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50 px-4 py-3 sm:flex-row sm:justify-between">
                     <button
                         type="button"
                         onclick="closeLocatorDecisionModal()"
-                        class="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-[11px] font-black uppercase tracking-widest text-slate-600 transition hover:bg-slate-100"
+                        class="inline-flex items-center justify-center rounded-lg border border-orange-300 bg-white px-3 py-2 text-[11px] font-black uppercase tracking-widest text-orange-600 transition hover:bg-orange-50"
                     >
                         {{ __('Cancel') }}
                     </button>
@@ -226,23 +210,17 @@
 
         function openLocatorDecisionModal(action) {
             if (!validateLocatorDecisionRemarks(action)) return;
+            if (action === 'rejected') { document.getElementById('locator-reject-form')?.requestSubmit(); return; }
             locatorDecisionAction = action;
 
             const modal = document.getElementById('locatorDecisionModal');
             const title = document.getElementById('locatorDecisionModalTitle');
-            const description = document.getElementById('locatorDecisionModalDescription');
             const confirmButton = document.getElementById('locatorDecisionConfirmButton');
 
             if (title) {
                 title.textContent = action === 'approved'
                     ? 'Approve this locator slip?'
                     : 'Reject this locator slip?';
-            }
-
-            if (description) {
-                description.textContent = action === 'approved'
-                    ? 'Approving will mark this request as approved.'
-                    : 'Rejecting will mark this request as rejected.';
             }
 
             if (confirmButton) {
@@ -295,3 +273,5 @@
         });
     </script>
 </x-app-layout>
+
+<x-rejection-dialog />

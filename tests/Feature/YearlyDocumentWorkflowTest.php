@@ -23,8 +23,8 @@ test('missing service years open blank PDS forms and historical approval cannot 
     $this->actingAs($owner)->get(route('pds.edit', ['year' => 2023]))->assertOk()
         ->assertViewHas('employee', fn ($draft) => $draft->pdsPersonal->surname === '')
         ->assertViewHas('pdsYears', fn ($years) => $years->all() === [2026, 2025, 2024, 2023]);
-    $this->put(route('pds.update'), ['year' => 2023, 'personal' => ['surname' => 'HISTORICAL-DRAFT', 'firstname' => 'Ana'],
-        'children' => [['fullname' => 'Child in 2023', 'date_of_birth' => '2020-01-01']]])
+    $this->put(route('pds.update'), completePdsRequest($employee, ['year' => 2023, 'personal' => ['surname' => 'HISTORICAL-DRAFT', 'firstname' => 'Ana'],
+        'children' => [['fullname' => 'Child in 2023', 'date_of_birth' => '2020-01-01']]]))
         ->assertSessionHasNoErrors()->assertRedirect(route('pds.edit', ['year' => 2023]));
     expect($employee->fresh()->pdsPersonal->surname)->toBe('CURRENT-PDS')
         ->and($employee->pdsChildren()->count())->toBe(0)
@@ -40,7 +40,7 @@ test('missing service years open blank PDS forms and historical approval cannot 
     $this->get(route('pds.edit', ['year' => 2024]))->assertOk()->assertViewHas('employee', fn ($draft) => $draft->pdsPersonal->surname === '');
     expect($employee->fresh()->pdsPersonal->surname)->toBe('CURRENT-PDS');
     $this->get(route('pds.edit', ['year' => 2022]))->assertNotFound();
-    $this->put(route('pds.update'), ['year' => 2027])->assertStatus(422);
+    $this->put(route('pds.update'), completePdsRequest($employee, ['year' => 2027]))->assertStatus(422);
 });
 
 test('past year SALN edits require HR approval and cannot overwrite another year', function () {
@@ -82,7 +82,7 @@ test('a new calendar year starts blank without clearing the previous PDS records
     $this->travelTo(\Carbon\Carbon::parse('2027-01-01', 'Asia/Manila'));
     $this->actingAs($owner)->get(route('pds.edit', ['year' => 2027]))->assertOk()
         ->assertViewHas('employee', fn ($draft) => $draft->pdsPersonal->surname === '');
-    $this->put(route('pds.update'), ['year' => 2027, 'personal' => ['surname' => 'PDS-2027', 'firstname' => 'Ana']])
+    $this->put(route('pds.update'), completePdsRequest($employee, ['year' => 2027, 'personal' => ['surname' => 'PDS-2027', 'firstname' => 'Ana']]))
         ->assertSessionHasNoErrors()->assertRedirect();
     expect($employee->fresh()->pdsPersonal->surname)->toBe('PDS-2026');
     $this->get(route('pds.edit', ['year' => 2027]))->assertOk()->assertSee('PDS-2027');

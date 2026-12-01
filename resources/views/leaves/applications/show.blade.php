@@ -91,7 +91,7 @@
                     <div class="mb-6 flex flex-col gap-3 border-b border-gray-100 pb-5 sm:flex-row sm:items-start sm:justify-between">
                         <div>
                             <p class="text-[10px] font-black uppercase tracking-[0.18em] text-indigo-500">
-                                {{ __('Current Review Stage') }}
+                                {{ __('To Review') }}
                             </p>
 
                             <h3 class="mt-1 text-xl font-black text-gray-900">
@@ -132,14 +132,9 @@
 
                         {{-- Remarks --}}
                         <div>
-                            <label
-                                for="leaveRemarks"
-                                class="mb-2 block text-xs font-black uppercase tracking-widest text-gray-600"
-                            >
-                                {{ __('Remarks / Notes') }}
-                            </label>
 
-                            <textarea
+
+                            <textarea data-review-remarks hidden
                                 id="leaveRemarks"
                                 name="remarks"
                                 rows="4"
@@ -149,9 +144,7 @@
 
                             <div class="mt-2 flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                                 @unless($isHR)
-                                    <p class="text-xs text-gray-400">
-                                        {{ __('Remarks are required when rejecting the application.') }}
-                                    </p>
+
                                 @endunless
 
                                 <span
@@ -163,8 +156,20 @@
 
                         {{-- Action Buttons --}}
                         <div class="mt-6 flex flex-col-reverse gap-3 sm:flex-row sm:justify-end">
+                            @if($isHR)
+                                <button data-review-action="return"
+                                    type="submit"
+                                    id="leaveReturnButton"
+                                    name="status"
+                                    value="returned"
+                                    class="inline-flex min-w-44 items-center justify-center rounded-xl border border-red-300 bg-white px-6 py-3 text-xs font-black uppercase tracking-widest text-red-600 transition hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-300 focus:ring-offset-2"
+                                >
+                                    <i class="fa-solid fa-arrow-rotate-left mr-2"></i>
+                                    {{ __('Return') }}
+                                </button>
+                            @endif
                             @unless($isHR)
-                                <button
+                                <button data-review-action="reject"
                                     type="submit"
                                     id="leaveRejectButton"
                                     name="status"
@@ -176,7 +181,7 @@
                                 </button>
                             @endunless
 
-                            <button
+                            <button data-review-action="approve"
                                 type="submit"
                                 id="leaveApproveButton"
                                 name="status"
@@ -205,29 +210,18 @@
                         ></div>
 
                         <div class="relative z-10 w-full max-w-xs overflow-hidden rounded-xl border border-slate-200 bg-white shadow-2xl">
-                            <div class="border-b border-slate-100 px-4 py-3">
+                            <div class="px-5 py-6 text-center">
                                 <h2
                                     id="leaveDecisionModalTitle"
                                     class="text-base font-black text-slate-900"
                                 ></h2>
-
-                                <p class="mt-0.5 text-xs text-slate-500">
-                                    {{ __('ID: :id', ['id' => $leaveApplication->id]) }}
-                                </p>
                             </div>
 
-                            <div class="px-4 py-3 text-center">
-                                <p
-                                    id="leaveDecisionModalDescription"
-                                    class="whitespace-pre-line text-xs leading-5 text-slate-600"
-                                ></p>
-                            </div>
-
-                            <div class="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50 px-4 py-3 sm:flex-row sm:justify-end">
+                            <div class="flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50 px-4 py-3 sm:flex-row sm:justify-between">
                                 <button
                                     type="button"
                                     id="leaveDecisionCancelButton"
-                                    class="inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white px-3 py-2 text-[11px] font-black uppercase tracking-widest text-slate-600 transition hover:bg-slate-100"
+                                    class="inline-flex items-center justify-center rounded-lg border border-orange-300 bg-white px-3 py-2 text-[11px] font-black uppercase tracking-widest text-orange-600 transition hover:bg-orange-50"
                                 >
                                     {{ __('Cancel') }}
                                 </button>
@@ -326,7 +320,6 @@
             const decisionModal = document.getElementById('leaveDecisionModal');
             const decisionBackdrop = document.getElementById('leaveDecisionModalBackdrop');
             const decisionTitle = document.getElementById('leaveDecisionModalTitle');
-            const decisionDescription = document.getElementById('leaveDecisionModalDescription');
             const decisionConfirmButton = document.getElementById('leaveDecisionConfirmButton');
             const decisionCancelButton = document.getElementById('leaveDecisionCancelButton');
             let confirmedAction = null;
@@ -344,18 +337,18 @@
                 const submitter = e.submitter || document.activeElement;
                 const action = submitter ? submitter.getAttribute('value') : null;
                 const remarks = remarksField?.value.trim() || '';
-                if (action === 'rejected' && !remarks) {
+                if (['rejected', 'returned'].includes(action) && !remarks) {
                     e.preventDefault();
                     remarksField.classList.add('ring-2', 'ring-red-500', 'border-red-500');
                     if (errorSpan) {
-                        errorSpan.textContent = 'Remarks are required when rejecting this application.';
+                        errorSpan.textContent = action === 'returned' ? 'Remarks are required when returning this application.' : 'Remarks are required when rejecting this application.';
                         errorSpan.classList.remove('hidden');
                     }
                     remarksField.focus();
                     return;
                 }
 
-                if ((action === 'approved' || action === 'rejected') && confirmedAction !== action) {
+                if (action === 'approved' && confirmedAction !== action) {
                     e.preventDefault();
                     pendingButton = action === 'approved' ? approveButton : rejectButton;
                     openDecisionModal(action);
@@ -373,16 +366,6 @@
                     decisionTitle.textContent = action === 'approved'
                         ? (isHrReview ? 'Verify this leave application?' : 'Approve this leave application?')
                         : 'Reject this leave application?';
-                }
-
-                if (decisionDescription) {
-                    decisionDescription.textContent = action === 'approved'
-                        ? (isHrReview
-                            ? 'Verifying will record the leave-credit certification\nand forward the application to the Division Chief.'
-                            : (@js(strtolower(auth()->user()->role ?? '')) === 'chief'
-                                ? 'Approving will forward this application to the Regional Director for final approval.'
-                                : 'Approving will mark this application as fully approved.'))
-                        : 'Rejecting will mark this request as rejected.';
                 }
 
                 if (decisionConfirmButton) {
@@ -476,3 +459,5 @@
     });
 </script>
 </x-app-layout>
+
+<x-rejection-dialog />

@@ -118,20 +118,98 @@
                         @error('purpose') <span class="text-red-500 text-xs mt-1">{{ $message }}</span> @enderror
                     </div>
 
-                    {{-- Attach File --}}
-                    <div x-data="{ fileName: '' }">
-                        <label for="attachment" class="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.08em] text-slate-600">{{ __('Supporting document') }} <span x-show="type === 'earn'" class="text-red-500">*</span></label>
+                    {{-- Attach Files (PDF only, max 5) --}}
+                    @php($existingCtoAttachments = isset($ctoRequest) && $ctoRequest ? $ctoRequest->allAttachments() : [])
+                    <div x-data="{
+                        existing: {{ Js::from($existingCtoAttachments) }},
+                        removed: [],
+                        files: [],
+                        fileError: '',
+                        isPdf(file) {
+                            const nameOk = /\.pdf$/i.test(file.name || '');
+                            const typeOk = !file.type || file.type === 'application/pdf';
+                            return nameOk && typeOk;
+                        },
+                        toggleRemove(path) {
+                            if (this.removed.includes(path)) {
+                                this.removed = this.removed.filter(p => p !== path);
+                            } else {
+                                this.removed.push(path);
+                            }
+                        },
+                        addFiles(event) {
+                            this.fileError = '';
+                            const incoming = Array.from(event.target.files || []);
+                            const rejected = [];
+                            const activeExistingCount = this.existing.length - this.removed.length;
+                            for (const file of incoming) {
+                                if (!this.isPdf(file)) {
+                                    rejected.push(file.name);
+                                    continue;
+                                }
+                                const duplicate = this.files.some(f => f.name === file.name && f.size === file.size && f.lastModified === file.lastModified);
+                                if (!duplicate && (activeExistingCount + this.files.length) < 5) {
+                                    this.files.push(file);
+                                } else if (!duplicate && (activeExistingCount + this.files.length) >= 5) {
+                                    this.fileError = 'Maximum of 5 PDF files allowed.';
+                                }
+                            }
+                            if (rejected.length > 0) {
+                                this.fileError = `Only PDF files are allowed. Ignored: ${rejected.join(', ')}`;
+                            }
+                            this.syncInput();
+                        },
+                        removeFile(index) {
+                            this.files.splice(index, 1);
+                            this.fileError = '';
+                            this.syncInput();
+                        },
+                        syncInput() {
+                            const dt = new DataTransfer();
+                            this.files.forEach(file => dt.items.add(file));
+                            this.$refs.attachments.files = dt.files;
+                        }
+                    }" class="space-y-2">
+                        <label for="cto_attachments" class="mb-1.5 block text-[11px] font-bold uppercase tracking-[0.08em] text-slate-600">{{ __('Supporting documents') }} <span x-show="type === 'earn'" class="text-red-500">*</span></label>
+
+                        <template x-for="path in removed" :key="path">
+                            <input type="hidden" name="remove_attachments[]" :value="path">
+                        </template>
+
+                        @if(count($existingCtoAttachments) > 0)
+                            <div class="space-y-1.5">
+                                @foreach($existingCtoAttachments as $att)
+                                    <div
+                                        class="flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs transition"
+                                        :class="removed.includes({{ Js::from($att['path']) }}) ? 'border-red-200 bg-red-50/60 line-through opacity-70' : 'border-slate-200 bg-slate-50'"
+                                    >
+                                        <a href="{{ route('supporting-documents.open', ['path' => $att['path']]) }}" target="_blank" rel="noopener" class="truncate font-semibold text-indigo-700 hover:underline">
+                                            {{ $att['name'] }}
+                                        </a>
+                                        <button
+                                            type="button"
+                                            @click="toggleRemove({{ Js::from($att['path']) }})"
+                                            class="shrink-0 text-[11px] font-bold uppercase tracking-wider"
+                                            :class="removed.includes({{ Js::from($att['path']) }}) ? 'text-slate-600 hover:text-slate-800' : 'text-red-600 hover:text-red-700'"
+                                            x-text="removed.includes({{ Js::from($att['path']) }}) ? 'Keep' : 'Remove'"
+                                        ></button>
+                                    </div>
+                                @endforeach
+                            </div>
+                        @endif
+
                         <div class="relative group">
                             <input type="file"
-                                name="attachment"
-                                id="attachment"
-                                x-ref="attachment"
-                                :required="type === 'earn' && @js(!(($ctoRequest ?? null)?->attachment_path))"
+                                name="attachments[]"
+                                id="cto_attachments"
+                                x-ref="attachments"
+                                multiple
+                                :required="type === 'earn' && (existing.length - removed.length) <= 0 && files.length <= 0"
                                 class="sr-only"
-                                @change="fileName = $event.target.files[0]?.name || ''"
+                                @change="addFiles($event)"
                                 accept=".pdf,application/pdf">
 
-                            <label for="attachment"
+                            <label for="cto_attachments"
                                 class="flex w-full cursor-pointer items-center justify-between rounded-xl border-2 border-dashed border-slate-200 bg-slate-50/70 p-3.5 transition-all duration-200 group-hover:border-blue-400 group-hover:bg-blue-50/40">
                                 <div class="flex items-center gap-3">
                                     <div class="p-2 bg-indigo-100 rounded-lg text-indigo-600 group-hover:bg-indigo-600 group-hover:text-white transition-colors">
@@ -140,21 +218,36 @@
                                         </svg>
                                     </div>
                                     <div>
-                                        <span x-show="!fileName" class="text-sm font-bold uppercase tracking-tight text-gray-500">{{ __('Attach PDF File') }}</span>
-                                        <span x-show="fileName" x-text="fileName" class="text-sm font-bold text-indigo-700 truncate max-w-xs"></span>
-                                        <p class="text-[10px] text-gray-400">{{ __('PDF file only (Max 5MB)') }}</p>
+                                        <span class="text-sm font-bold uppercase tracking-tight text-gray-600" x-text="files.length ? `${files.length} PDF file${files.length > 1 ? 's' : ''} attached — click to add more` : '{{ __('Attach PDF Files') }}'"></span>
+                                        <p class="text-[10px] text-gray-400">{{ __('PDF files only (Max 20MB each, up to 5 files)') }}</p>
                                     </div>
                                 </div>
 
-                                <span x-show="!fileName" class="text-[10px] font-black text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full group-hover:bg-indigo-600 group-hover:text-white transition-colors">
-                                    BROWSE
-                                </span>
-                                <button type="button" x-show="fileName" @click.prevent="fileName = ''; $refs.attachment.value = ''" class="text-red-500 hover:text-red-700">
-                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
-                                </button>
+                                <span class="text-[10px] font-black text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full group-hover:bg-indigo-600 group-hover:text-white transition-colors" x-text="files.length ? '+ ADD MORE' : 'BROWSE'"></span>
                             </label>
                         </div>
-                        @error('attachment') <span class="text-red-500 text-xs mt-1">{{ $message }}</span> @enderror
+
+                        <div x-show="files.length > 0" x-cloak class="space-y-1.5">
+                            <template x-for="(file, index) in files" :key="`${file.name}-${file.size}-${index}`">
+                                <div class="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs">
+                                    <div class="flex min-w-0 items-center gap-2">
+                                        <svg class="h-4 w-4 shrink-0 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.172 7l-6.586 6.586a2 2 0 102.828 2.828l6.414-6.586a4 4 0 00-5.656-5.656l-6.415 6.585a6 6 0 108.486 8.486L20.5 13"></path>
+                                        </svg>
+                                        <span x-text="file.name" class="truncate font-semibold text-indigo-700"></span>
+                                        <span class="shrink-0 text-[10px] text-slate-400" x-text="`(${(file.size / 1024 / 1024).toFixed(2)} MB)`"></span>
+                                    </div>
+                                    <button type="button" @click="removeFile(index)" class="shrink-0 text-red-500 hover:text-red-700" title="Remove file">
+                                        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+                                    </button>
+                                </div>
+                            </template>
+                        </div>
+
+                        <p x-show="fileError" x-cloak x-text="fileError" class="text-xs font-semibold text-red-600"></p>
+                        @error('attachment') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
+                        @error('attachments') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
+                        @error('attachments.*') <span class="text-red-500 text-xs mt-1 block">{{ $message }}</span> @enderror
                     </div>
 
                     <div class="flex items-center justify-end gap-4 border-t border-gray-100 pt-4">

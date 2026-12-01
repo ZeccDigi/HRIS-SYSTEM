@@ -11,12 +11,12 @@ it('saves child birthdays and returns date-only values for date inputs', functio
     Notification::fake();
     $user = User::factory()->create(['must_change_password' => false]);
     $employee = Employee::factory()->for($user)->create(['account_role' => 'employee']);
-    $this->actingAs($user)->put(route('pds.update'), ['children' => [['fullname' => 'Test Child', 'date_of_birth' => '2020-02-03']]])->assertSessionHasNoErrors();
+    $this->actingAs($user)->put(route('pds.update'), completePdsRequest($employee, ['children' => [['fullname' => 'Test Child', 'date_of_birth' => '2020-02-03']]]))->assertSessionHasNoErrors();
     $child = $employee->pdsChildren()->firstOrFail();
     expect($child->date_of_birth->format('Y-m-d'))->toBe('2020-02-03')
         ->and($child->toArray()['date_of_birth'])->toBe('2020-02-03');
     $this->get(route('pds.edit'))->assertOk()->assertSee('2020-02-03');
-    $this->put(route('pds.update'), ['children' => [['fullname' => '', 'date_of_birth' => '2020-02-03']]])->assertSessionHasErrors('children.0.fullname');
+    $this->put(route('pds.update'), completePdsRequest($employee, ['children' => [['fullname' => '', 'date_of_birth' => '2020-02-03']]]))->assertSessionHasErrors('children.0.fullname');
     expect($employee->pdsChildren()->count())->toBe(1);
 });
 
@@ -54,7 +54,7 @@ it('shows complete only while all nine PDS section reviews are approved', functi
     foreach (PdsCompletionService::SECTIONS as $names) {
         $employee->pdsSectionReviews()->create(['section_name' => $names[0], 'status' => 'approved']);
     }
-    $this->actingAs($user)->get(route('pds.index'))->assertOk()->assertSee('Complete — HR Approved')->assertSee('9 of 9 sections approved by HR.');
+    $this->actingAs($user)->get(route('pds.index'))->assertOk()->assertSee('Complete — HR Approved')->assertDontSee('sections approved by HR.');
     $employee->pdsSectionReviews()->where('section_name', 'Family Background')->update(['status' => 'pending']);
-    $this->get(route('pds.index'))->assertOk()->assertDontSee('Complete — HR Approved')->assertSee('8 of 9 sections approved by HR.');
+    $this->get(route('pds.index'))->assertOk()->assertDontSee('Complete — HR Approved')->assertDontSee('sections approved by HR.')->assertDontSee('Pending HR Approval');
 });

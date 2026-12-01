@@ -396,6 +396,7 @@ class LocatorSlipController extends Controller
 
     private function scopeLocatorSlipsForRole($query)
     {
+        app(\App\Services\PersonalArchiveService::class)->exclude($query, 'locator-slips');
         if (strtolower(Auth::user()->role ?? '') !== 'chief') {
             return $query;
         }

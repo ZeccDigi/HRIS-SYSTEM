@@ -31,7 +31,7 @@ it('syncs account email to the PDS draft without changing approved print data or
 it('syncs a current PDS email to account recovery and notifications immediately', function () {
     Notification::fake();
     $employee = emailSyncEmployee();
-    $this->actingAs($employee->user)->put(route('pds.update'), ['personal' => ['surname' => 'Test', 'firstname' => 'Anna', 'email_address' => ' PDS@example.test ']])->assertSessionHasNoErrors();
+    $this->actingAs($employee->user)->put(route('pds.update'), completePdsRequest($employee, ['personal' => ['surname' => 'Test', 'firstname' => 'Anna', 'email_address' => ' PDS@example.test ']]))->assertSessionHasNoErrors();
     $employee->refresh();
     expect($employee->notification_email)->toBe('pds@example.test')
         ->and($employee->user->routeNotificationForMail())->toBe('pds@example.test')
@@ -42,7 +42,7 @@ it('syncs a current PDS email to account recovery and notifications immediately'
 it('rejects another employees recovery email without partially updating the PDS', function () {
     $employee = emailSyncEmployee();
     Employee::factory()->create(['notification_email' => 'taken@example.test']);
-    $this->actingAs($employee->user)->put(route('pds.update'), ['personal' => ['email_address' => 'taken@example.test']])->assertSessionHasErrors('personal.email_address');
+    $this->actingAs($employee->user)->put(route('pds.update'), completePdsRequest($employee, ['personal' => ['email_address' => 'taken@example.test']]))->assertSessionHasErrors('personal.email_address');
     expect($employee->fresh()->notification_email)->toBe('old@example.test')
         ->and($employee->pdsPersonal()->first()->email_address)->toBe('old@example.test');
 });
@@ -53,7 +53,7 @@ it('does not change the recovery email when an older PDS year is edited', functi
     $employee->update(['service_start_date' => now()->subYears(2)->startOfYear()->toDateString()]);
     $year = (int) now()->year - 1;
     app(PdsSnapshotService::class)->capture($employee, $year);
-    $this->actingAs($employee->user)->put(route('pds.update'), ['year' => $year, 'personal' => ['email_address' => 'historical@example.test']])->assertSessionHasNoErrors();
+    $this->actingAs($employee->user)->put(route('pds.update'), completePdsRequest($employee, ['year' => $year, 'personal' => ['email_address' => 'historical@example.test']]))->assertSessionHasNoErrors();
     expect($employee->fresh()->notification_email)->toBe('old@example.test')
         ->and($employee->pdsPersonal()->first()->email_address)->toBe('old@example.test');
 });

@@ -11,6 +11,7 @@ class UtilityOptionRegistry
     {
         return [
             'leave-types' => 'Leave Types',
+            'monetization' => 'Monetization',
             'divisions' => 'Divisions',
             'name_extensions' => 'Name Extension',
             'civil_statuses' => 'Civil Status',
@@ -39,6 +40,7 @@ class UtilityOptionRegistry
     public static function groups(): array
     {
         return [
+            'monetization_bases' => ['label' => 'Monetization'],
             'divisions' => ['label' => 'Divisions'],
             'name_extensions' => ['label' => 'Name Extension'],
             'civil_statuses' => ['label' => 'Civil Status'],
@@ -92,6 +94,10 @@ class UtilityOptionRegistry
         $build = fn (array $values) => array_map(fn ($value) => ['label' => $value, 'value' => $value], $values);
 
         return [
+            'monetization_bases' => [
+                ['label' => 'Regular Vacation Leave monetization', 'value' => 'regular'],
+                ['label' => 'Exceptional VL / SL monetization', 'value' => 'exceptional'],
+            ],
             'divisions' => $build([
                 'Welfare and Reintegration Services Division',
                 'Migrant Workers Protection Division',

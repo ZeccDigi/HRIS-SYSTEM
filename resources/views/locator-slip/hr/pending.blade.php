@@ -1,10 +1,10 @@
 <x-app-layout>
-    <x-slot name="title">{{ __('Pending Locator Slips') }}</x-slot>
+    <x-slot name="title">{{ __('Locator Slips to Review') }}</x-slot>
 
     <div class="p-4 sm:p-6 lg:p-8">
         <div class="bg-white/80 backdrop-blur-xl rounded-2xl shadow-lg border border-gray-100 overflow-hidden">
             <div class="p-6 border-b border-gray-100">
-                <h2 class="text-2xl font-bold text-gray-800">Pending Locator Slips</h2>
+                <h2 class="text-2xl font-bold text-gray-800">Locator Slips to Review</h2>
             </div>
             
             <div class="overflow-x-auto">
@@ -33,7 +33,7 @@
                                         @if(Str::contains($slip->status, 'pending')) border border-orange-100 bg-orange-50 text-orange-700 @endif
                                         @if($slip->status == 'approved by chief') bg-blue-500 text-white @endif
                                     ">
-                                        {{ ucfirst($slip->status) }}
+                                        <span class="whitespace-nowrap">{{ $slip->status === 'pending' ? 'To Review' : ucfirst($slip->status) }}</span>
                                     </span>
                                 </td>
                                 <td class="px-6 py-4 whitespace-nowrap text-sm font-medium" onclick="event.stopPropagation()">

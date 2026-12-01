@@ -128,7 +128,11 @@ class TravelOrderController extends Controller
             'vehicle_plate_no' => 'nullable|string|max:255',
             'companions' => 'nullable|array',
             'companions.*' => 'exists:employees,id',
-            'attachment' => 'nullable|file|mimes:pdf|max:5120',
+            'attachment' => 'nullable|file|mimes:pdf|mimetypes:application/pdf|max:20480',
+            'attachments' => 'nullable|array|max:5',
+            'attachments.*' => 'file|mimes:pdf|mimetypes:application/pdf|max:20480',
+            'remove_attachments' => 'nullable|array',
+            'remove_attachments.*' => 'string|max:512',
         ]);
 
         if (in_array($employee->id, $validated['companions'] ?? [], true)) {
@@ -143,6 +147,7 @@ class TravelOrderController extends Controller
             DB::transaction(function () use ($existing, $employee, $validated, $request) {
                 $current = TravelOrder::query()->lockForUpdate()->findOrFail($existing->id);
                 abort_unless($current->canBeEditedBy($employee), 403);
+                $attachmentUpdates = $this->processTaAttachments($request, $current);
                 $current->update([
                     'travel_type' => $validated['travel_type'] ?? null,
                     'travel_date_start' => $validated['travel_date_start'] ?? null,
@@ -153,7 +158,7 @@ class TravelOrderController extends Controller
                     'driver_name' => $validated['driver_name'] ?? null,
                     'vehicle_plate_no' => $validated['vehicle_plate_no'] ?? null,
                     'tar_deadline' => null,
-                    'attachment_path' => $request->file('attachment')?->store('travel-order-attachments', 'documents') ?? $current->attachment_path,
+                    ...$attachmentUpdates,
                 ]);
                 $current->companions()->sync($validated['companions'] ?? []);
             });
@@ -161,12 +166,9 @@ class TravelOrderController extends Controller
             return redirect()->route('travel-orders.show', $existing)->with('success', 'Request updated successfully.');
         }
 
-        $attachmentPath = null;
-        if ($request->hasFile('attachment')) {
-            $attachmentPath = $request->file('attachment')->store('travel-order-attachments', 'documents');
-        }
+        $attachmentUpdates = $this->processTaAttachments($request);
 
-        $travelOrder = DB::transaction(function () use ($employee, $validated, $attachmentPath) {
+        $travelOrder = DB::transaction(function () use ($employee, $validated, $attachmentUpdates) {
             $travelOrder = $employee->travelOrders()->create([
                 'ta_number' => 'TA-TEMP-'.Str::uuid(),
                 'travel_type' => $validated['travel_type'],
@@ -178,7 +180,8 @@ class TravelOrderController extends Controller
                 'notes_remarks' => $validated['notes_remarks'] ?? null,
                 'driver_name' => $validated['driver_name'] ?? null,
                 'vehicle_plate_no' => $validated['vehicle_plate_no'] ?? null,
-                'attachment_path' => $attachmentPath,
+                'attachment_path' => $attachmentUpdates['attachment_path'] ?? null,
+                ...$attachmentUpdates,
                 'status' => 'pending',
                 'recordofficer_status' => 'pending',
                 'rd_status' => 'pending',
@@ -300,19 +303,29 @@ class TravelOrderController extends Controller
         return $exporter->stream($travelOrder, $divisionHead);
     }
 
-    public function viewAcknowledgementReportFile(TravelOrder $travelOrder)
+    public function viewAcknowledgementReportFile(Request $request, TravelOrder $travelOrder)
     {
         $this->authorizeTravelOrderAccess($travelOrder);
 
-        if (! $travelOrder->tar_attachment_path || ! Storage::disk('documents')->exists($travelOrder->tar_attachment_path)) {
+        $files = $travelOrder->tar_attachment_list;
+        $index = max(0, (int) $request->query('index', 0));
+        $target = $files[$index] ?? null;
+
+        if (! $target || empty($target['path']) || ! Storage::disk('documents')->exists($target['path'])) {
             abort(404);
         }
 
-        $fileName = ($travelOrder->ta_number ?: 'travel-authority-report') . '.pdf';
+        $fileName = $target['name'] ?: (($travelOrder->ta_number ?: 'travel-authority-report') . '.pdf');
+        $ext = strtolower(pathinfo($target['path'], PATHINFO_EXTENSION));
+        $mimeType = match ($ext) {
+            'jpg', 'jpeg' => 'image/jpeg',
+            'png' => 'image/png',
+            default => 'application/pdf',
+        };
 
-        return Storage::disk('documents')->response($travelOrder->tar_attachment_path, $fileName, [
-            'Content-Type' => 'application/pdf',
-            'Content-Disposition' => 'inline; filename="' . $fileName . '"',
+        return Storage::disk('documents')->response($target['path'], $fileName, [
+            'Content-Type' => $mimeType,
+            'Content-Disposition' => 'inline; filename="' . str_replace('"', '', $fileName) . '"',
         ]);
     }
 
@@ -362,8 +375,18 @@ class TravelOrderController extends Controller
     {
         $validated = $request->validate([
             'status' => 'required|in:approved,rejected',
-            'remarks' => 'nullable|string',
+            'remarks' => 'required_if:status,rejected|nullable|string|max:2000',
             'is_tar_required' => 'sometimes|boolean',
+            'tar_attachments' => 'nullable|array',
+            'tar_attachments.*' => 'in:photo_documentation,lecture_materials,activity_materials,certificate,program_flow,others',
+            'tar_other_attachment' => [
+                'nullable',
+                Rule::requiredIf(fn () => $request->boolean('is_tar_required', true)
+                    && $request->input('status') === 'approved'
+                    && in_array('others', $request->input('tar_attachments', []), true)),
+                'string',
+                'max:255',
+            ],
         ]);
 
         $role = strtolower((string) auth()->user()->role);
@@ -395,6 +418,16 @@ class TravelOrderController extends Controller
                 } else {
                     $tarRequired = (bool) ($validated['is_tar_required'] ?? true);
                     $travelOrder->is_tar_required = $tarRequired;
+                    if ($tarRequired) {
+                        $requiredAttachments = array_values(array_unique($validated['tar_attachments'] ?? []));
+                        $travelOrder->tar_attachments = $requiredAttachments;
+                        $travelOrder->tar_other_attachment = in_array('others', $requiredAttachments, true)
+                            ? ($validated['tar_other_attachment'] ?? null)
+                            : null;
+                    } else {
+                        $travelOrder->tar_attachments = [];
+                        $travelOrder->tar_other_attachment = null;
+                    }
 
                     $travelOrder->tar_deadline = null;
 
@@ -498,7 +531,9 @@ class TravelOrderController extends Controller
                 'string',
                 'max:255',
             ],
-            'tar_attachment' => 'nullable|file|mimes:pdf|max:5120',
+            'tar_attachment' => 'nullable|file|mimes:pdf|mimetypes:application/pdf|max:20480',
+            'tar_attachments_files' => 'nullable|array|max:5',
+            'tar_attachments_files.*' => 'file|mimes:pdf|mimetypes:application/pdf|max:20480',
             'tar_remarks' => 'nullable|string|max:1000',
         ]);
 
@@ -516,16 +551,38 @@ class TravelOrderController extends Controller
             ->implode(', ');
 
         $attachmentPath = $travelOrder->tar_attachment_path;
-        if ($request->hasFile('tar_attachment')) {
+        $attachmentPaths = $travelOrder->tar_attachment_paths;
+
+        if ($request->hasFile('tar_attachments_files')) {
+            foreach ($travelOrder->tar_attachment_list as $existingFile) {
+                if (! empty($existingFile['path'])) {
+                    Storage::disk('documents')->delete($existingFile['path']);
+                }
+            }
+            $stored = [];
+            foreach ($request->file('tar_attachments_files') as $file) {
+                $stored[] = [
+                    'path' => $file->store('travel-accomplishment-reports', 'documents'),
+                    'name' => $file->getClientOriginalName(),
+                ];
+            }
+            $attachmentPaths = $stored;
+            $attachmentPath = $stored[0]['path'] ?? null;
+        } elseif ($request->hasFile('tar_attachment')) {
             if ($attachmentPath) {
                 Storage::disk('documents')->delete($attachmentPath);
             }
-
-            $attachmentPath = $request->file('tar_attachment')->store('travel-accomplishment-reports', 'documents');
+            $file = $request->file('tar_attachment');
+            $attachmentPath = $file->store('travel-accomplishment-reports', 'documents');
+            $attachmentPaths = [[
+                'path' => $attachmentPath,
+                'name' => $file->getClientOriginalName(),
+            ]];
         }
 
         $travelOrder->update([
             'tar_attachment_path' => $attachmentPath,
+            'tar_attachment_paths' => $attachmentPaths,
             'tar_submitted_at' => now(),
             'tar_status' => 'submitted',
             'tar_review_status' => 'pending_chief',
@@ -550,8 +607,8 @@ class TravelOrderController extends Controller
             'tar_results' => $validated['tar_results'],
             'tar_recommendations' => $validated['tar_recommendations'],
             'tar_commitments' => $validated['tar_commitments'],
-            'tar_attachments' => $validated['tar_attachments'] ?? [],
-            'tar_other_attachment' => $validated['tar_other_attachment'] ?? null,
+            'tar_attachments' => $travelOrder->tar_attachments ?? ($validated['tar_attachments'] ?? []),
+            'tar_other_attachment' => $travelOrder->tar_other_attachment ?? ($validated['tar_other_attachment'] ?? null),
         ]);
 
         $travelOrder->loadMissing('employee');
@@ -693,6 +750,7 @@ class TravelOrderController extends Controller
 
     private function scopeTravelOrdersForRole($query, string $role)
     {
+        app(\App\Services\PersonalArchiveService::class)->exclude($query, 'travel-orders');
         if ($role !== 'chief') {
             return $query;
         }
@@ -793,5 +851,58 @@ class TravelOrderController extends Controller
         $perPage = (int) $request->query('per_page', 5);
 
         return in_array($perPage, [5, 10, 20, 50], true) ? $perPage : 5;
+    }
+
+    private function processTaAttachments(Request $request, ?TravelOrder $existing = null): array
+    {
+        $items = $existing ? $existing->allAttachments() : [];
+
+        $removedPaths = array_filter((array) $request->input('remove_attachments', []), 'is_string');
+        if (! empty($removedPaths)) {
+            $items = array_values(array_filter(
+                $items,
+                fn ($item) => ! in_array($item['path'] ?? '', $removedPaths, true)
+            ));
+        }
+
+        $uploadedFiles = [];
+        if ($request->hasFile('attachments')) {
+            foreach ((array) $request->file('attachments') as $file) {
+                if ($file && $file->isValid()) {
+                    $uploadedFiles[] = $file;
+                }
+            }
+        }
+        if ($request->hasFile('attachment')) {
+            $single = $request->file('attachment');
+            if ($single && $single->isValid()) {
+                $uploadedFiles[] = $single;
+            }
+        }
+
+        foreach ($uploadedFiles as $file) {
+            if (count($items) >= 5) {
+                break;
+            }
+            $items[] = [
+                'path' => $file->store('travel-order-attachments', 'documents'),
+                'name' => $file->getClientOriginalName(),
+            ];
+        }
+
+        if (empty($uploadedFiles) && empty($removedPaths)) {
+            return [];
+        }
+
+        $first = $items[0] ?? null;
+        $result = [
+            'attachment_path' => $first['path'] ?? null,
+        ];
+
+        if (\Illuminate\Support\Facades\Schema::hasColumn('travel_orders', 'attachments')) {
+            $result['attachments'] = ! empty($items) ? array_values($items) : null;
+        }
+
+        return $result;
     }
 }

@@ -47,6 +47,7 @@ class Employee extends Model
             'core_time_schedule' => 'array',
             'pds_approved_data' => 'array',
             'pds_record_year' => 'integer',
+            'pds_na_fields' => 'array',
         ];
     }
 

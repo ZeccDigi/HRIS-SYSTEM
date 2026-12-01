@@ -7,6 +7,13 @@
     <div><h3 class="text-lg font-bold text-slate-900">Salary Rate</h3><p class="mt-1 text-xs text-slate-500">Set the official monthly basic salary for each year, grade, and step. Add grades and steps in their respective Utilities tabs.</p></div>
     @if($errors->any())<div role="alert" class="rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-700">@foreach($errors->all() as $error)<p>{{ $error }}</p>@endforeach</div>@endif
     @if($canManageSalary)
+    <form method="POST" enctype="multipart/form-data" action="{{ route('utilities.salary-rates.import.preview') }}" class="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3">
+        @csrf
+        <label class="text-[11px] font-semibold text-slate-600">Salary Year<select name="import_year" required class="mt-1 block h-9 w-28 rounded-lg border-slate-300 bg-white py-1 text-xs">@for($salaryYear = now()->year + 10; $salaryYear >= 2000; $salaryYear--)<option value="{{ $salaryYear }}" @selected((int)old('import_year', now()->year) === $salaryYear)>{{ $salaryYear }}</option>@endfor</select></label>
+        <label class="min-w-[220px] flex-1 text-[11px] font-semibold text-slate-600">Upload Salary Schedule<input type="file" name="salary_file" accept=".pdf,application/pdf" required class="mt-1 block w-full rounded-lg border border-slate-300 bg-white text-xs file:mr-3 file:border-0 file:bg-blue-50 file:px-3 file:py-2 file:text-xs file:font-semibold file:text-blue-900"></label>
+        <button class="h-9 rounded-lg bg-blue-900 px-4 text-[11px] font-bold uppercase tracking-wider text-white hover:bg-blue-800">Preview File</button>
+        <p class="w-full text-[11px] leading-4 text-slate-500">PDF with selectable text · Max 20 MB · Review and correct the extracted rates before saving.</p>
+    </form>
     <form method="POST" action="{{ route('utilities.salary-rates.store') }}" class="grid items-end gap-3 rounded-xl border border-slate-200 bg-white p-4 sm:grid-cols-2 lg:grid-cols-6">
         @csrf
         <label class="text-xs font-semibold text-slate-600">Salary Year<input name="year" type="number" min="2000" max="{{ now()->year + 10 }}" value="{{ old('year', now()->year) }}" required class="mt-1 block h-10 w-full rounded-lg border-slate-300 text-sm"></label>

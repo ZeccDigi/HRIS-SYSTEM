@@ -514,35 +514,79 @@
                         </section>
 
                         <section class="rounded-xl border border-slate-200 bg-white p-4">
-                            <h3 class="mb-3 text-xs font-black uppercase tracking-widest text-blue-900">{{ __('VI. Attachments (check applicable)') }}</h3>
-                            <div class="grid gap-x-6 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
-                                @foreach([
-                                    'photo_documentation' => 'Photo documentation',
-                                    'lecture_materials' => 'Lecture material/s',
-                                    'activity_materials' => 'Activity material/s',
-                                    'certificate' => 'Certificate of participation/attendance',
-                                    'program_flow' => 'Program flow',
-                                    'others' => 'Others (specify)',
-                                ] as $value => $label)
-                                    <label class="flex items-start gap-2 text-sm text-slate-700">
-                                        <input type="checkbox" name="tar_attachments[]" value="{{ $value }}" x-model="tarForm.attachments" class="mt-0.5 rounded border-slate-300 text-blue-900 focus:ring-blue-600">
-                                        <span>{{ __($label) }}</span>
-                                    </label>
-                                @endforeach
-                            </div>
-                            <div x-show="tarForm.attachments.includes('others')" class="mt-3" x-cloak>
-                                <input type="text" name="tar_other_attachment" x-model="tarForm.other_attachment" :required="tarForm.attachments.includes('others')" maxlength="255" placeholder="{{ __('Specify other attachment') }}" class="block w-full rounded-lg border-slate-300 text-sm focus:border-blue-600 focus:ring-blue-600">
+                            <h3 class="mb-2 text-xs font-black uppercase tracking-widest text-blue-900">{{ __('VI. Attachments') }}</h3>
+                            <template x-for="item in tarForm.attachments" :key="item">
+                                <input type="hidden" name="tar_attachments[]" :value="item">
+                            </template>
+                            <input type="hidden" name="tar_other_attachment" :value="tarForm.other_attachment">
+                            <div class="rounded-lg border border-blue-100 bg-blue-50/70 px-3.5 py-3 text-xs text-slate-700">
+                                <span class="font-black uppercase tracking-wider text-blue-900">{{ __('Required attachments:') }}</span>
+                                <template x-if="tarForm.attachments.length === 0">
+                                    <span class="ml-1 font-medium text-slate-500">{{ __('None specified.') }}</span>
+                                </template>
+                                <div x-show="tarForm.attachments.length > 0" class="mt-2 flex flex-wrap gap-2">
+                                    <template x-for="item in tarForm.attachments" :key="'badge-' + item">
+                                        <span class="inline-flex items-center gap-1.5 rounded-full border border-blue-200 bg-white px-3 py-1 text-xs font-semibold text-slate-700 shadow-2xs">
+                                            <i class="fa-solid fa-paperclip text-[10px] text-blue-700"></i>
+                                            <span x-text="({
+                                                photo_documentation: 'Photo documentation',
+                                                lecture_materials: 'Lecture material/s',
+                                                activity_materials: 'Activity material/s',
+                                                certificate: 'Certificate of participation/attendance',
+                                                program_flow: 'Program flow',
+                                                others: tarForm.other_attachment ? ('Others: ' + tarForm.other_attachment) : 'Others'
+                                            })[item] || item"></span>
+                                        </span>
+                                    </template>
+                                </div>
                             </div>
                         </section>
 
                         <section class="grid gap-4 rounded-xl border border-slate-200 bg-white p-4 md:grid-cols-2">
                             <div>
-                                <label class="mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-600">{{ __('Supporting PDF (optional)') }}</label>
+                                <label class="mb-1.5 block text-xs font-bold uppercase tracking-wide text-slate-600">{{ __('Supporting Attachments') }}</label>
                                 <div x-data="{
-                                    attachmentName: '', attachmentScrollTop: 0,
+                                    files: [], fileError: '', attachmentScrollTop: 0,
+                                    isPdf(file) {
+                                        const nameOk = /\.pdf$/i.test(file.name || '');
+                                        const typeOk = !file.type || file.type === 'application/pdf';
+                                        return nameOk && typeOk;
+                                    },
                                     pickAttachment() {
                                         this.attachmentScrollTop = this.$el.closest('form').querySelector('[data-tar-scroll]').scrollTop;
                                         this.$refs.tarAttachment.click();
+                                    },
+                                    updateFiles(fileList) {
+                                        this.fileError = '';
+                                        const incoming = Array.from(fileList || []);
+                                        const rejected = [];
+                                        for (const file of incoming) {
+                                            if (!this.isPdf(file)) {
+                                                rejected.push(file.name);
+                                                continue;
+                                            }
+                                            const duplicate = this.files.some(f => f.name === file.name && f.size === file.size && f.lastModified === file.lastModified);
+                                            if (!duplicate && this.files.length < 5) {
+                                                this.files.push(file);
+                                            } else if (!duplicate && this.files.length >= 5) {
+                                                this.fileError = 'Maximum of 5 PDF files allowed.';
+                                            }
+                                        }
+                                        if (rejected.length > 0) {
+                                            this.fileError = `Only PDF files are allowed. Ignored: ${rejected.join(', ')}`;
+                                        }
+                                        this.syncInput();
+                                        this.restoreAttachmentFocus();
+                                    },
+                                    removeFile(idx) {
+                                        this.files.splice(idx, 1);
+                                        this.fileError = '';
+                                        this.syncInput();
+                                    },
+                                    syncInput() {
+                                        const dt = new DataTransfer();
+                                        this.files.forEach(file => dt.items.add(file));
+                                        this.$refs.tarAttachment.files = dt.files;
                                     },
                                     restoreAttachmentFocus() {
                                         this.$nextTick(() => {
@@ -550,13 +594,29 @@
                                             this.$el.closest('form').querySelector('[data-tar-scroll]').scrollTop = this.attachmentScrollTop;
                                         });
                                     }
-                                }" class="flex min-h-11 items-center gap-3 rounded-lg border border-slate-300 bg-white px-3 py-2">
-                                    <input id="tar_attachment" x-ref="tarAttachment" type="file" name="tar_attachment" accept="application/pdf,.pdf" class="hidden" @change="attachmentName = $event.target.files[0]?.name || ''; restoreAttachmentFocus()" @cancel="restoreAttachmentFocus()">
-                                    <button type="button" x-ref="attachmentButton" @click="pickAttachment()" class="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-black uppercase tracking-wider text-blue-900 transition hover:bg-blue-100">
-                                        <i class="fa-solid fa-paperclip" aria-hidden="true"></i>
-                                        {{ __('Attach PDF') }}
-                                    </button>
-                                    <span class="min-w-0 truncate text-xs text-slate-500" x-text="attachmentName || @js(__('No file selected'))"></span>
+                                }" class="rounded-lg border border-slate-300 bg-white px-3 py-2">
+                                    <div class="flex min-h-9 items-center gap-3">
+                                        <input id="tar_attachment" x-ref="tarAttachment" type="file" name="tar_attachments_files[]" multiple accept=".pdf,application/pdf" class="hidden" @change="updateFiles($event.target.files)" @cancel="restoreAttachmentFocus()">
+                                        <button type="button" x-ref="attachmentButton" @click="pickAttachment()" class="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-black uppercase tracking-wider text-blue-900 transition hover:bg-blue-100">
+                                            <i class="fa-solid fa-paperclip" aria-hidden="true"></i>
+                                            <span x-text="files.length ? '+ Add Document' : '{{ __('Attach Document') }}'"></span>
+                                        </button>
+                                        <span class="min-w-0 truncate text-xs text-slate-500" x-text="files.length ? (files.length + ' of 5 PDF file(s) selected') : @js(__('PDF files only (Max 20MB each, up to 5 files)'))"></span>
+                                    </div>
+                                    <ul x-show="files.length > 0" x-cloak class="mt-2 space-y-1 border-t border-slate-100 pt-2">
+                                        <template x-for="(file, idx) in files" :key="`${file.name}-${file.size}-${idx}`">
+                                            <li class="flex items-center justify-between gap-2 text-xs font-medium text-slate-600">
+                                                <div class="flex min-w-0 items-center gap-1.5">
+                                                    <i class="fa-regular fa-file-pdf text-[11px] text-red-600"></i>
+                                                    <span class="truncate" x-text="file.name"></span>
+                                                </div>
+                                                <button type="button" @click="removeFile(idx)" class="shrink-0 text-red-500 hover:text-red-700" title="Remove file">
+                                                    <i class="fa-solid fa-xmark"></i>
+                                                </button>
+                                            </li>
+                                        </template>
+                                    </ul>
+                                    <p x-show="fileError" x-cloak x-text="fileError" class="mt-2 text-xs font-semibold text-red-600"></p>
                                 </div>
                             </div>
                             <div>

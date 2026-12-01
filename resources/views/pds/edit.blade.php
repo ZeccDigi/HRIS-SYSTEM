@@ -7,9 +7,52 @@
         $selectedYear = $selectedYear ?? (int) now()->year;
         $pdsYears = $pdsYears ?? collect([(int) now()->year]);
         $pdsCompletion = app(\App\Services\PdsCompletionService::class)->summary($employee->pdsSectionReviews);
+        $pdsApproved = app(\App\Services\PdsSnapshotService::class)->employeeForYear($employee, $selectedYear);
+        $pdsRelations = ['personal'=>'pdsPersonal','family'=>'pdsFamily','children'=>'pdsChildren','education'=>'pdsEducation','eligibility'=>'pdsEligibilities','work_experience'=>'pdsWorkExperiences','voluntary'=>'pdsVoluntaryWorks','training'=>'pdsTrainings','others'=>'pdsOthers','references'=>'pdsReferences','questionnaire'=>'pdsQuestionnaire','gov_id'=>'pdsGovId'];
+        $pdsApprovedValues = [];
+        foreach ($pdsRelations as $prefix=>$relation) {
+            $fields = \App\Services\PdsSubmissionService::FIELDS[$prefix] ?? array_merge(\App\Services\PdsSubmissionService::QUESTIONS, ['q34_details','q35_details','q35_date_filed','q35_status','q36_details','q37_details','q38_a_details','q38_b_details','q39_details','q40_a_details','q40_b_details','q40_c_details']);
+            $records = in_array($prefix, ['personal','family','questionnaire','gov_id'], true) ? [null=>$pdsApproved->{$relation}] : $pdsApproved->{$relation};
+            foreach ($records as $index=>$record) foreach ($fields as $field) {
+                $value = $record?->{$field};
+                if ($value instanceof \DateTimeInterface) $value = $value->format('Y-m-d');
+                $key = in_array($prefix, ['personal','family','questionnaire','gov_id'], true) ? "$prefix.$field" : "$prefix.$index.$field";
+                $pdsApprovedValues[$key] = $value;
+            }
+        }
+        $pdsSectionTabs = ['Personal Information'=>'personal','Family Background'=>'family','Educational Background'=>'education','Civil Service Eligibility'=>'eligibility','Work Experience'=>'work','Voluntary Work'=>'voluntary','Training'=>'training','Other Information'=>'otherinfo','References'=>'declaration'];
+        $pdsChangedTabs = [];
+        foreach ($employee->pdsSectionReviews as $review) {
+            if (!in_array($review->status, ['pending','rejected'], true) || empty($review->changed_fields)) continue;
+            $reviewFields = array_values(array_filter($review->changed_fields, fn ($field) => !str_starts_with($field, '_')));
+            if (!$reviewFields) continue;
+            if ($review->section_name === 'References') {
+                foreach ($reviewFields as $field) $pdsChangedTabs[str_starts_with($field, 'references.') ? 'otherinfo' : 'declaration'] = true;
+            } elseif (isset($pdsSectionTabs[$review->section_name])) $pdsChangedTabs[$pdsSectionTabs[$review->section_name]] = true;
+        }
+        $pdsTrainingFilesChanged = collect(range(0, max($employee->pdsTrainings->count(), $pdsApproved->pdsTrainings->count())))->contains(fn ($index) => \App\Services\PdsSubmissionService::filesDiffer('documents', $pdsApproved->pdsTrainings->values()->get($index)?->attachment_path, $employee->pdsTrainings->values()->get($index)?->attachment_path));
+        $pdsEditorConfig = ['schema'=>\App\Services\PdsSubmissionService::FIELDS, 'essential'=>\App\Services\PdsSubmissionService::ESSENTIAL, 'optionalLists'=>\App\Services\PdsSubmissionService::OPTIONAL_LISTS, 'approved'=>$pdsApprovedValues, 'approvedNa'=>$pdsApproved->pds_na_fields ?? [], 'na'=>old('pds_na', $employee->pds_na_fields ?? []), 'errors'=>$errors->keys(), 'pendingFields'=>$pdsReviewChangedInputNames, 'uploadTabs'=>array_values(array_filter([\App\Services\PdsSubmissionService::filesDiffer('public_uploads', $pdsApproved->profile_picture, $employee->profile_picture) ? 'personal' : null, \App\Services\PdsSubmissionService::filesDiffer('signatures', $pdsApproved->pdsGovId?->signature_path ?? $pdsApproved->e_signature_path, $employee->pdsGovId?->signature_path ?? $employee->e_signature_path) ? 'declaration' : null, $pdsTrainingFilesChanged ? 'training' : null]))];
+
     @endphp
 
+    <script id="pds-editor-config" type="application/json">{!! json_encode($pdsEditorConfig, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) !!}</script>
     <style>
+        .pds-form-body fieldset:disabled input:not([type="hidden"]),
+        .pds-form-body fieldset:disabled select,
+        .pds-form-body fieldset:disabled textarea,
+        .pds-form-body [data-pds-na-disabled] {
+            background-color: #f2f4ff !important;
+            color: #94a3b8 !important;
+            border-color: #cbd5e1 !important;
+            border-bottom-style: dashed !important;
+            cursor: not-allowed !important;
+            opacity: 1 !important;
+            -webkit-text-fill-color: #94a3b8 !important;
+        }
+        .pds-form-body fieldset:disabled input[type="radio"], .pds-form-body fieldset:disabled input[type="checkbox"] { opacity: .45 !important; accent-color: #94a3b8 !important; }
+        .pds-na-choice { display: inline-flex; align-items: center; gap: 3px; font-size: 9px; line-height: 1.4; color: #64748b; white-space: nowrap; }
+        .pds-na-choice input { width: 11px; height: 11px; padding: 0 !important; }
+
         /* Always-visible field background only */
         .pds-form-body input:not([type="radio"]):not([type="checkbox"]):not([type="hidden"]):not([type="file"]),
         .pds-form-body select,
@@ -72,7 +115,7 @@
             ->filter()->map(fn ($year) => (int) $year)->unique()->sortDesc()->values();
     @endphp
 
-    <div class="pds-line-page min-h-screen bg-slate-50 px-2 py-3" x-data="{ 
+    <div class="pds-line-page min-h-screen bg-slate-50 px-2 py-3" x-data="{
         init() {
             this.normalizeMobileNumber();
             this.normalizePagibigIdNo();
@@ -81,6 +124,7 @@
             this.normalizeSssNo();
             this.normalizePhilsysNo();
             this.normalizeTinNo();
+            this.$nextTick(() => window.pdsEditor?.mount(this.$el, this));
         },
         tab: @js($initialTab),
         editing: {{ !$isReadOnly && $errors->any() ? 'true' : 'false' }},
@@ -88,13 +132,13 @@
         salaryRateFor(w) { return this.salaryRates.find(r => String(r.year) === String(w.salary_schedule_year) && r.salary_grade === w.salary_grade && r.salary_step === w.salary_step); },
         applySalaryRate(w) { const rate = this.salaryRateFor(w); if (rate) w.monthly_salary = rate.monthly_salary; },
         children: @js(old('children', $employee->pdsChildren->count() > 0 ? $employee->pdsChildren->map(fn ($child) => array_merge($child->toArray(), ['date_of_birth' => $child->date_of_birth?->format('Y-m-d') ?? '']))->all() : [['fullname' => '', 'date_of_birth' => '']])),
-        education: {{ $employee->pdsEducation->count() > 0 ? $employee->pdsEducation->toJson() : '[{level: \'\', school_name: \'\', course: \'\', period_from: \'\', period_to: \'\', highest_level: \'\', year_graduated: \'\', honors: \'\'}]' }},
-        eligibility: {{ $employee->pdsEligibilities->count() > 0 ? $employee->pdsEligibilities->toJson() : '[{title: \'\', rating: \'\', date_of_exam: \'\', place_of_exam: \'\', license_number: \'\', license_validity: \'\'}]' }},
-        work: {{ $employee->pdsWorkExperiences->count() > 0 ? $employee->pdsWorkExperiences->toJson() : '[{date_from: \'\', date_to: \'\', position_title: \'\', company: \'\', monthly_salary: \'\', salary_grade: \'\', appointment_status: \'\', is_gov_service: 0}]' }},
-        training: {{ $employee->pdsTrainings->count() > 0 ? $employee->pdsTrainings->toJson() : '[{title: \'\', date_from: \'\', date_to: \'\', number_of_hours: \'\', attachment_path: \'\', type: \'\', conducted_by: \'\'}]' }},
-        voluntary: {{ $employee->pdsVoluntaryWorks->count() > 0 ? $employee->pdsVoluntaryWorks->toJson() : '[{organization_name: \'\', date_from: \'\', date_to: \'\', number_of_hours: \'\', position: \'\'}]' }},
-        others: {{ $employee->pdsOthers->count() > 0 ? $employee->pdsOthers->toJson() : '[{type: \'Skill\', description: \'\'}]' }},
-        references: {{ $employee->pdsReferences->count() > 0 ? $employee->pdsReferences->toJson() : '[{name: \'\', address: \'\', telephone_no: \'\'}, {name: \'\', address: \'\', telephone_no: \'\'}, {name: \'\', address: \'\', telephone_no: \'\'}]' }},
+        education: @if(old('education') !== null) @js(old('education')) @else {{ $employee->pdsEducation->count() > 0 ? $employee->pdsEducation->toJson() : '[{level: \'\', school_name: \'\', course: \'\', period_from: \'\', period_to: \'\', highest_level: \'\', year_graduated: \'\', honors: \'\'}]' }} @endif,
+        eligibility: @if(old('eligibility') !== null) @js(old('eligibility')) @else {{ $employee->pdsEligibilities->count() > 0 ? $employee->pdsEligibilities->toJson() : '[{title: \'\', rating: \'\', date_of_exam: \'\', place_of_exam: \'\', license_number: \'\', license_validity: \'\'}]' }} @endif,
+        work: @if(old('work_experience') !== null) @js(old('work_experience')) @else {{ $employee->pdsWorkExperiences->count() > 0 ? $employee->pdsWorkExperiences->toJson() : '[{date_from: \'\', date_to: \'\', position_title: \'\', company: \'\', monthly_salary: \'\', salary_grade: \'\', appointment_status: \'\', is_gov_service: 0}]' }} @endif,
+        training: @if(old('training') !== null) @js(old('training')) @else {{ $employee->pdsTrainings->count() > 0 ? $employee->pdsTrainings->toJson() : '[{title: \'\', date_from: \'\', date_to: \'\', number_of_hours: \'\', attachment_path: \'\', type: \'\', conducted_by: \'\'}]' }} @endif,
+        voluntary: @if(old('voluntary') !== null) @js(old('voluntary')) @else {{ $employee->pdsVoluntaryWorks->count() > 0 ? $employee->pdsVoluntaryWorks->toJson() : '[{organization_name: \'\', date_from: \'\', date_to: \'\', number_of_hours: \'\', position: \'\'}]' }} @endif,
+        others: @if(old('others') !== null) @js(old('others')) @else {{ $employee->pdsOthers->count() > 0 ? $employee->pdsOthers->toJson() : '[{type: \'Skill\', description: \'\'}]' }} @endif,
+        references: @if(old('references') !== null) @js(old('references')) @else {{ $employee->pdsReferences->count() > 0 ? $employee->pdsReferences->toJson() : '[{name: \'\', address: \'\', telephone_no: \'\'}, {name: \'\', address: \'\', telephone_no: \'\'}, {name: \'\', address: \'\', telephone_no: \'\'}]' }} @endif,
         rowKey(row) {
             if (!row._formRowKey) Object.defineProperty(row, '_formRowKey', { value: 'row-' + Date.now() + '-' + Math.random().toString(36).slice(2), enumerable: false });
             return row._formRowKey;
@@ -271,7 +315,12 @@
             <div class="mb-6 flex flex-col gap-5 print:hidden">
                 <div class="flex flex-col gap-3 sm:flex-row sm:items-center {{ $isReadOnly ? 'sm:justify-between' : 'sm:justify-end' }}">
                     @if($isReadOnly)
-                        <x-page-action href="{{ route('employees.show', ['employee' => $employee, 'tab' => 'pds']) }}" />
+                        @php
+                            $pdsBackUrl = in_array(request('documents_tab'), ['pending-pds', 'all-pds'], true)
+                                ? route('hr.documents.index', ['tab' => request('documents_tab')])
+                                : route('employees.show', ['employee' => $employee, 'tab' => 'pds']);
+                        @endphp
+                        <x-page-action href="{{ $pdsBackUrl }}" />
                     @endif
                     <div class="flex flex-wrap items-center gap-2">
                         @unless($isReadOnly)
@@ -298,11 +347,10 @@
                 <div class="flex flex-wrap items-center justify-between gap-3">
                     <div>
                         <h2 class="text-xl font-bold text-slate-900">Personal Data Sheet</h2>
-                        <p class="mt-2 text-sm font-medium text-slate-600">Please put N/A for fields if not applicable.</p>
+                        <p class="mt-2 text-sm font-medium text-slate-600">Complete your PDS, put N/A if not applicable.</p>
                     </div>
                     <div class="text-xs sm:text-right">
-                        <span class="font-semibold {{ $pdsCompletion['status'] === 'approved' ? 'text-emerald-700' : 'text-amber-700' }}">{{ $pdsCompletion['status'] === 'approved' ? 'Complete — HR Approved' : ($pdsCompletion['status'] === 'rejected' ? 'Requires changes' : 'Pending HR Approval') }}</span>
-                        <p class="mt-1 text-slate-500">{{ $pdsCompletion['approved'] }} of {{ $pdsCompletion['total'] }} sections approved by HR.</p>
+                        @if($pdsCompletion['status'] === 'approved')<span class="font-semibold text-emerald-700">Complete — HR Approved</span>@endif
                     </div>
                     @if($isPdsArchived ?? false)
                         <p class="mt-2 text-sm text-slate-600">This year’s PDS is archived. Contact HR to restore it.</p>
@@ -319,36 +367,45 @@
                         WARNING: Any misrepresentation made in the Personal Data Sheet and the Work Experience Sheet shall cause the filing of administrative/criminal case/s against the person concerned. Print legibly. Tick appropriate boxes and indicate N/A if not applicable.
                     </p>
                 </div>
-                
+
                 <!-- Tab Navigation -->
                 <div class="border-b border-slate-200 print:hidden">
                     <nav class="flex items-center gap-4 overflow-x-auto px-3 pt-4 sm:px-4 lg:px-5" aria-label="PDS sections">
                         <button @click="tab = 'personal'" :class="tab === 'personal' ? 'border-indigo-700 text-indigo-700' : 'border-transparent text-gray-500 hover:text-gray-800'" class="shrink-0 whitespace-nowrap border-b-2 px-1 pb-3 text-xs font-black uppercase tracking-[0.16em] transition-all duration-200">
                             I. Personal Information
+                        @if(isset($pdsChangedTabs['personal']))<span data-pds-change-dot class="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-red-500 align-middle" role="img" aria-label="Section has changes"></span>@endif
                         </button>
                         <button @click="tab = 'family'" :class="tab === 'family' ? 'border-indigo-700 text-indigo-700' : 'border-transparent text-gray-500 hover:text-gray-800'" class="shrink-0 whitespace-nowrap border-b-2 px-1 pb-3 text-xs font-black uppercase tracking-[0.16em] transition-all duration-200">
                             II. Family Background
+                        @if(isset($pdsChangedTabs['family']))<span data-pds-change-dot class="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-red-500 align-middle" role="img" aria-label="Section has changes"></span>@endif
                         </button>
                         <button @click="tab = 'education'" :class="tab === 'education' ? 'border-indigo-700 text-indigo-700' : 'border-transparent text-gray-500 hover:text-gray-800'" class="shrink-0 whitespace-nowrap border-b-2 px-1 pb-3 text-xs font-black uppercase tracking-[0.16em] transition-all duration-200">
                             III. Education
+                        @if(isset($pdsChangedTabs['education']))<span data-pds-change-dot class="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-red-500 align-middle" role="img" aria-label="Section has changes"></span>@endif
                         </button>
                         <button @click="tab = 'eligibility'" :class="tab === 'eligibility' ? 'border-indigo-700 text-indigo-700' : 'border-transparent text-gray-500 hover:text-gray-800'" class="shrink-0 whitespace-nowrap border-b-2 px-1 pb-3 text-xs font-black uppercase tracking-[0.16em] transition-all duration-200">
                             IV. Eligibility
+                        @if(isset($pdsChangedTabs['eligibility']))<span data-pds-change-dot class="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-red-500 align-middle" role="img" aria-label="Section has changes"></span>@endif
                         </button>
                         <button @click="tab = 'work'" :class="tab === 'work' ? 'border-indigo-700 text-indigo-700' : 'border-transparent text-gray-500 hover:text-gray-800'" class="shrink-0 whitespace-nowrap border-b-2 px-1 pb-3 text-xs font-black uppercase tracking-[0.16em] transition-all duration-200">
                             V. Work Experience
+                        @if(isset($pdsChangedTabs['work']))<span data-pds-change-dot class="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-red-500 align-middle" role="img" aria-label="Section has changes"></span>@endif
                         </button>
                         <button @click="tab = 'voluntary'" :class="tab === 'voluntary' ? 'border-indigo-700 text-indigo-700' : 'border-transparent text-gray-500 hover:text-gray-800'" class="shrink-0 whitespace-nowrap border-b-2 px-1 pb-3 text-xs font-black uppercase tracking-[0.16em] transition-all duration-200">
                             VI. Voluntary Work
+                        @if(isset($pdsChangedTabs['voluntary']))<span data-pds-change-dot class="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-red-500 align-middle" role="img" aria-label="Section has changes"></span>@endif
                         </button>
                         <button @click="tab = 'training'" :class="tab === 'training' ? 'border-indigo-700 text-indigo-700' : 'border-transparent text-gray-500 hover:text-gray-800'" class="shrink-0 whitespace-nowrap border-b-2 px-1 pb-3 text-xs font-black uppercase tracking-[0.16em] transition-all duration-200">
                             VII. L&D
+                        @if(isset($pdsChangedTabs['training']))<span data-pds-change-dot class="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-red-500 align-middle" role="img" aria-label="Section has changes"></span>@endif
                         </button>
                         <button @click="tab = 'otherinfo'" :class="tab === 'otherinfo' ? 'border-indigo-700 text-indigo-700' : 'border-transparent text-gray-500 hover:text-gray-800'" class="shrink-0 whitespace-nowrap border-b-2 px-1 pb-3 text-xs font-black uppercase tracking-[0.16em] transition-all duration-200">
                             VIII. Other Information
+                        @if(isset($pdsChangedTabs['otherinfo']))<span data-pds-change-dot class="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-red-500 align-middle" role="img" aria-label="Section has changes"></span>@endif
                         </button>
                         <button @click="tab = 'declaration'" :class="tab === 'declaration' ? 'border-indigo-700 text-indigo-700' : 'border-transparent text-gray-500 hover:text-gray-800'" class="shrink-0 whitespace-nowrap border-b-2 px-1 pb-3 text-xs font-black uppercase tracking-[0.16em] transition-all duration-200">
                             IX. Declaration
+                        @if(isset($pdsChangedTabs['declaration']))<span data-pds-change-dot class="ml-1.5 inline-block h-1.5 w-1.5 rounded-full bg-red-500 align-middle" role="img" aria-label="Section has changes"></span>@endif
                         </button>
                     </nav>
                 </div>
@@ -360,7 +417,7 @@
                             <svg class="w-5 h-5 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                             </svg>
-                            <h3 class="text-sm font-black text-red-800 uppercase tracking-widest">Saving Failed</h3>
+                            <h3 class="text-sm font-black text-red-800 uppercase tracking-widest">PDS Incomplete</h3>
                         </div>
                         <ul class="list-disc list-inside text-xs font-bold text-red-600 space-y-1">
                             @foreach ($errors->all() as $error)
@@ -371,7 +428,7 @@
                 @endif
 
                 @if(!($isReadOnly ?? false))
-                    <form id="pds-data-fields" action="{{ route('pds.update') }}" method="POST" @submit="if (!editing) $event.preventDefault()" class="pds-form-body px-2 pb-6 pt-4" enctype="multipart/form-data">
+                    <form id="pds-data-fields" action="{{ route('pds.update') }}" method="POST" novalidate @submit="if (!editing) $event.preventDefault()" class="pds-form-body px-2 pb-6 pt-4" enctype="multipart/form-data">
                         @csrf
                         @method('PUT')
                         <input type="hidden" name="year" value="{{ $selectedYear }}">
@@ -394,7 +451,7 @@
         $yearOptions = range(now()->year, 1950);
     @endphp
                             </div>
-                            
+
                             <div class="space-y-8">
                                 <div class="pds-field-table pds-field-table-4">
                                     <!-- 1. Surname -->
@@ -504,7 +561,7 @@
                                         <x-input-label value="Citizenship" :required="true" class="text-[10px] font-black uppercase text-indigo-700 tracking-wider" />
                                         <div class="flex gap-6 items-center">
                                             <label class="inline-flex items-center">
-                                                <input type="radio" name="personal[citizenship]" value="Filipino" class="text-indigo-600 focus:ring-indigo-500" {{ (old('personal.citizenship', $employee->pdsPersonal?->citizenship) == 'Filipino' || !old('personal.citizenship', $employee->pdsPersonal?->citizenship)) ? 'checked' : '' }}>
+                                                <input type="radio" name="personal[citizenship]" value="Filipino" class="text-indigo-600 focus:ring-indigo-500" {{ (old('personal.citizenship', $employee->pdsPersonal?->citizenship) == 'Filipino') ? 'checked' : '' }}>
                                                 <span class="ml-2 text-xs font-bold text-gray-700">Filipino</span>
                                             </label>
                                             <label class="inline-flex items-center">
@@ -640,7 +697,7 @@
         $yearOptions = range(now()->year, 1950);
     @endphp
                             </div>
-                            
+
                             <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
                                 <div class="space-y-1"><x-input-label value="Spouse Surname" class="text-[9px] font-black uppercase text-gray-400 tracking-[0.2em]" /><x-text-input class="block w-full text-sm font-bold border-gray-100" name="family[spouse_surname]" :value="$employee->pdsFamily?->spouse_surname" /></div>
                                 <div class="space-y-1"><x-input-label value="Spouse First Name" class="text-[9px] font-black uppercase text-gray-400 tracking-[0.2em]" /><x-text-input class="block w-full text-sm font-bold border-gray-100" name="family[spouse_firstname]" :value="$employee->pdsFamily?->spouse_firstname" /></div>
@@ -717,7 +774,7 @@
                                     <tbody class="divide-y divide-gray-50 font-bold text-gray-800">
                                         <template x-for="(edu, index) in education" :key="rowKey(edu)">
                                             <tr>
-                                                <td class="p-0.5"><select class="w-full text-[10px] font-bold border-transparent focus:border-indigo-100 bg-transparent px-2" x-model="edu.level" :name="`education[${index}][level]`"><option value="">Select</option>@foreach($utilityOptionSets['education_levels'] as $option)<option value="{{ $option->value }}">{{ $option->label }}</option>@endforeach</select></td>
+                                                <td class="p-0.5"><input type="hidden" :name="`education[${index}][highest_level]`" :value="edu.highest_level ?? ''"><select class="w-full text-[10px] font-bold border-transparent focus:border-indigo-100 bg-transparent px-2" x-model="edu.level" :name="`education[${index}][level]`"><option value="">Select</option>@foreach($utilityOptionSets['education_levels'] as $option)<option value="{{ $option->value }}">{{ $option->label }}</option>@endforeach</select></td>
                                                 <td class="p-0.5"><x-text-input class="w-full text-[10px] font-bold border-transparent focus:border-indigo-100 bg-transparent px-2" x-model="edu.school_name" ::name="`education[${index}][school_name]`" /></td>
                                                 <td class="p-0.5"><x-text-input class="w-full text-[10px] font-bold border-transparent focus:border-indigo-100 bg-transparent px-2" x-model="edu.course" ::name="`education[${index}][course]`" /></td>
                                                 <td class="p-0.5"><x-text-input class="w-full text-[10px] font-bold border-transparent focus:border-indigo-100 bg-transparent px-2" x-model="edu.period_from" ::name="`education[${index}][period_from]`" /></td>
@@ -763,7 +820,7 @@
                                     <tbody class="divide-y divide-gray-50 font-bold">
                                         <template x-for="(eli, index) in eligibility" :key="rowKey(eli)">
                                             <tr>
-                                                <td class="p-1"><select class="w-full text-[10px] font-bold border-transparent px-3" x-model="eli.title" :name="`eligibility[${index}][title]`"><option value="">Select</option>@foreach($utilityOptionSets['eligibility_titles'] as $option)<option value="{{ $option->value }}">{{ $option->label }}</option>@endforeach</select></td>
+                                                <td class="p-1"><input type="hidden" :name="`eligibility[${index}][place_of_exam]`" :value="eli.place_of_exam ?? ''"><input type="hidden" :name="`eligibility[${index}][license_number]`" :value="eli.license_number ?? ''"><input type="hidden" :name="`eligibility[${index}][license_validity]`" :value="eli.license_validity ?? ''"><select class="w-full text-[10px] font-bold border-transparent px-3" x-model="eli.title" :name="`eligibility[${index}][title]`"><option value="">Select</option>@foreach($utilityOptionSets['eligibility_titles'] as $option)<option value="{{ $option->value }}">{{ $option->label }}</option>@endforeach</select></td>
                                                 <td class="p-1"><x-text-input class="w-full text-[10px] font-bold border-transparent px-3" x-model="eli.rating" ::name="`eligibility[${index}][rating]`" /></td>
                                                 <td class="p-1"><x-text-input type="date" max="{{ now('Asia/Manila')->endOfYear()->toDateString() }}" class="w-full text-[10px] font-bold border-transparent px-3" x-model="eli.date_of_exam" ::name="`eligibility[${index}][date_of_exam]`" /></td>
                                                 <td class="p-1 text-center"><button type="button" @click="eligibility.splice(index, 1)" class="text-red-400 hover:text-red-600">&times;</button></td>
@@ -816,7 +873,7 @@
                                                 <td class="p-1"><x-text-input type="date" max="{{ now('Asia/Manila')->endOfYear()->toDateString() }}" class="w-full text-[10px] font-bold border-transparent px-3" x-model="w.date_to" ::name="`work_experience[${index}][date_to]`" /></td>
                                                 <td class="p-1"><x-text-input class="w-full text-[10px] font-bold border-transparent px-3" x-model="w.position_title" ::title="w.position_title" ::name="`work_experience[${index}][position_title]`" /></td>
                                                 <td class="p-1"><x-text-input class="w-full text-[10px] font-bold border-transparent px-3" x-model="w.company" ::title="w.company" ::name="`work_experience[${index}][company]`" /></td>
-                                                <td class="p-1"><x-text-input type="text" inputmode="decimal" class="w-full text-[10px] font-bold border-transparent px-3" x-money="w.monthly_salary" ::readonly="!!salaryRateFor(w)" ::name="`work_experience[${index}][monthly_salary]`" /></td>
+                                                <td class="p-1"><div class="relative"><span aria-hidden="true" class="pointer-events-none absolute inset-y-0 left-2 flex items-center text-[10px] text-slate-500">₱</span><x-text-input type="text" inputmode="decimal" class="w-full text-[10px] font-bold border-transparent pl-6 pr-2" x-money="w.monthly_salary" ::readonly="!!salaryRateFor(w)" ::name="`work_experience[${index}][monthly_salary]`" /></div></td>
                                                 <td class="p-1"><select class="w-full text-[10px] font-bold border-transparent px-3" x-model="w.salary_grade" @change="applySalaryRate(w)" :name="`work_experience[${index}][salary_grade]`"><option value="">SG</option>@foreach($utilityOptionSets['salary_grades'] as $option)<option value="{{ $option->value }}">{{ $option->label }}</option>@endforeach</select></td>
                                                 <td class="p-1"><select class="w-full text-[10px] border-transparent px-2" x-model="w.salary_step" @change="applySalaryRate(w)" :name="`work_experience[${index}][salary_step]`"><option value="">Step</option>@foreach($utilityOptionSets['step_increments'] as $option)<option value="{{ $option->value }}">{{ $option->label }}</option>@endforeach</select></td>
                                                 <td class="p-1"><select class="w-full text-[10px] border-transparent px-2" x-model="w.salary_schedule_year" @change="applySalaryRate(w)" :name="`work_experience[${index}][salary_schedule_year]`"><option value="">Select year</option>@foreach($salaryScheduleYears as $salaryYear)<option value="{{ $salaryYear }}">{{ $salaryYear }}</option>@endforeach</select><span x-show="w.salary_grade && w.salary_step && w.salary_schedule_year && !salaryRateFor(w)" class="block text-[9px] text-red-600">No salary rate in Utilities</span></td>
@@ -902,7 +959,7 @@
                                     <tbody class="divide-y divide-gray-50 font-bold">
                                         <template x-for="(t, index) in training" :key="rowKey(t)">
                                             <tr>
-                                                <td class="p-1"><x-text-input class="w-full text-[10px] font-bold border-transparent px-3" x-model="t.title" ::name="`training[${index}][title]`" /></td>
+                                                <td class="p-1"><input type="hidden" :name="`training[${index}][number_of_hours]`" :value="t.number_of_hours ?? ''"><input type="hidden" :name="`training[${index}][type]`" :value="t.type ?? ''"><input type="hidden" :name="`training[${index}][conducted_by]`" :value="t.conducted_by ?? ''"><x-text-input class="w-full text-[10px] font-bold border-transparent px-3" x-model="t.title" ::name="`training[${index}][title]`" /></td>
                                                 <td class="p-1"><x-text-input type="date" max="{{ now('Asia/Manila')->endOfYear()->toDateString() }}" class="w-full text-[10px] font-bold border-transparent px-3" x-model="t.date_from" ::name="`training[${index}][date_from]`" /></td>
                                                 <td class="p-1"><x-text-input type="date" max="{{ now('Asia/Manila')->endOfYear()->toDateString() }}" class="w-full text-[10px] font-bold border-transparent px-3" x-model="t.date_to" ::name="`training[${index}][date_to]`" /></td>
                                                 <td class="p-1">
@@ -1101,7 +1158,7 @@
                                 Cancel
                             </a>
                             <button type="submit" class="inline-flex items-center px-8 py-2.5 bg-indigo-700 border-2 border-indigo-800 rounded-xl font-black text-[10px] uppercase tracking-widest text-white hover:bg-indigo-800 shadow-lg shadow-indigo-100 transition duration-150">
-                                Save Data
+                                Submit PDS Update
                             </button>
                         </div>
                     @endif
@@ -1112,112 +1169,43 @@
                 @endif
             </div>
 
-            @unless($isReadOnly)
-                @php
-                    $remarksTabs = ['Personal Information' => 'personal', 'Family Background' => 'family', 'Educational Background' => 'education', 'Civil Service Eligibility' => 'eligibility', 'Work Experience' => 'work', 'Voluntary Work' => 'voluntary', 'Training' => 'training', 'Other Information' => 'otherinfo', 'References' => 'declaration'];
-                @endphp
-                @foreach($employee->pdsSectionReviews->filter(fn ($review) => filled($review->remarks)) as $remarksReview)
-                    <div x-show="tab === @js($remarksTabs[$remarksReview->section_name] ?? '')" x-cloak class="mt-5 border-l-4 border-yellow-300 bg-yellow-50 px-4 py-3">
-                        <h4 class="text-xs font-bold uppercase text-yellow-800">HR Remarks ({{ ucfirst($remarksReview->status) }})</h4>
-                        <p class="mt-1 whitespace-pre-line text-sm text-yellow-900">{{ $remarksReview->remarks }}</p>
-                    </div>
-                @endforeach
-            @endunless
 
-            @if($isReadOnly ?? false)
-                <div class="mt-6 bg-white px-3 py-5 shadow-sm print:hidden sm:px-4 lg:px-5">
-                    <div class="flex flex-col gap-3 border-b border-gray-200 pb-4 sm:flex-row sm:items-center sm:justify-between">
-                        <h4 class="flex items-center gap-2 text-base font-black text-gray-900">
-                            <svg class="h-5 w-5 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
-                            HR Review & Decision
-                        </h4>
-                        @if($employee->pdsSectionReviews->where('status', 'pending')->isNotEmpty())
-                        <form action="{{ route('pds-reviews.approve-all', $employee) }}" method="POST" onsubmit="return confirm('Approve all pending PDS tabs for this employee?');">
-                            @csrf
-                            <input type="hidden" name="year" value="{{ $selectedYear }}">
-                            <button type="submit" style="background-color: #0038a8; border-color: #002f8f; color: #ffffff;" class="inline-flex items-center justify-center gap-2 rounded-lg border px-5 py-2.5 text-xs font-black uppercase tracking-wider shadow-sm transition hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-blue-200 active:scale-95">
-                                <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                                Approve All
-                            </button>
+
+            @if(($isReadOnly ?? false) && $employee->pdsSectionReviews->contains('status', 'pending'))
+                <section data-pds-hr-review class="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm print:hidden">
+                    <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
+                        <div class="flex items-center gap-3"><h3 class="text-base font-bold text-slate-900">HR Review &amp; Decision</h3><span class="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">To Review</span></div>
+                        <form method="POST" action="{{ route('pds-reviews.approve-all', $employee) }}">
+                            @csrf <input type="hidden" name="year" value="{{ $selectedYear }}">
+                            <button type="submit" data-approval-question="Approve all pending PDS updates?" data-approval-label="Approve All" class="inline-flex items-center gap-2 rounded-lg bg-blue-900 px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-blue-800"><i class="fa-solid fa-check" aria-hidden="true"></i>Approve All</button>
                         </form>
-                        @endif
                     </div>
-
-                    @php
-                        $tabSectionMap = [
-                            'personal' => 'Personal Information',
-                            'family' => 'Family Background',
-                            'education' => 'Educational Background',
-                            'eligibility' => 'Civil Service Eligibility',
-                            'work' => 'Work Experience',
-                            'voluntary' => 'Voluntary Work',
-                            'training' => 'Training',
-                            'otherinfo' => 'Other Information',
-                            'declaration' => 'References',
-                        ];
-                    @endphp
-
-                    @foreach($tabSectionMap as $tKey => $sName)
+                    @foreach(['personal' => 'Personal Information', 'family' => 'Family Background', 'education' => 'Educational Background', 'eligibility' => 'Civil Service Eligibility', 'work' => 'Work Experience', 'voluntary' => 'Voluntary Work', 'training' => 'Training', 'otherinfo' => 'Other Information', 'declaration' => 'References'] as $reviewTab => $sectionName)
                         @php
-                            $secReview = $employee->pdsSectionReviews->where('section_name', $sName)->first();
-                            $updatedItems = $pdsReviewUpdates[$tKey] ?? [];
+                            $sectionReview = $employee->pdsSectionReviews->firstWhere('section_name', $sectionName);
+                            $changedLabels = $pdsReviewUpdates[$reviewTab] ?? [];
                         @endphp
-                        <div x-show="tab === '{{ $tKey }}'" x-cloak class="mt-4">
-                            <form action="{{ route('pds-reviews.store', $employee) }}" method="POST" class="space-y-4" onsubmit="const remarks = this.elements['remarks']; if (event.submitter?.value === 'rejected' && !remarks.value.trim()) { remarks.setCustomValidity('Remarks are required when rejecting this section.'); remarks.reportValidity(); event.preventDefault(); return false; } remarks.setCustomValidity('');">
-                                @csrf
-                                <input type="hidden" name="section_name" value="{{ $sName }}">
-                                <input type="hidden" name="year" value="{{ $selectedYear }}">
-
-                                <div class="flex flex-wrap items-center gap-3">
-                                    <span class="text-sm font-bold text-gray-700">Active Section: <strong class="text-indigo-900">{{ $sName }}</strong></span>
-                                    <span class="rounded-full px-3 py-1 text-[10px] font-black uppercase {{ !$secReview ? 'border border-slate-200 bg-slate-100 text-slate-600' : ($secReview->status === 'approved' ? 'border border-emerald-200 bg-emerald-100 text-emerald-800' : ($secReview->status === 'rejected' ? 'border border-red-200 bg-red-100 text-red-800' : 'border border-amber-200 bg-amber-100 text-amber-800')) }}">
-                                        {{ $secReview ? 'Status: '.ucfirst($secReview->status) : __('No pending updates') }}
-                                    </span>
+                        <div x-show="tab === @js($reviewTab)" x-cloak class="mt-4">
+                            <div class="flex flex-wrap items-center gap-3"><p class="text-sm font-semibold text-slate-700">Active Section: <strong class="text-blue-900">{{ $sectionName }}</strong></p><span class="rounded-full px-3 py-1 text-xs font-semibold {{ $sectionReview?->status === 'pending' ? 'bg-amber-100 text-amber-800' : ($sectionReview?->status === 'approved' ? 'bg-green-50 text-green-700' : 'bg-slate-100 text-slate-600') }}">{{ $sectionReview?->status === 'pending' ? 'To Review' : ($sectionReview ? ucfirst($sectionReview->status) : 'No updates awaiting review') }}</span></div>
+                            @if($sectionReview?->status === 'pending')
+                                <div data-pds-changed-fields class="mt-4 border-l-4 border-rose-300 bg-rose-50/70 px-4 py-3"><h4 class="text-xs font-bold uppercase tracking-wider text-rose-800">Changed fields</h4>
+                                    @if(count($changedLabels))<ul class="mt-2 flex flex-wrap gap-2">@foreach($changedLabels as $changedLabel)<li class="rounded-full border border-rose-100 bg-white px-3 py-1 text-xs font-semibold text-rose-700">{{ $changedLabel }}</li>@endforeach</ul>@else<p class="mt-2 text-xs text-slate-500">No specific changed fields are pending for this section.</p>@endif
                                 </div>
-
-                                @if($secReview?->status === 'pending')
-                                <div class="border-l-4 border-rose-300 bg-rose-50/70 px-4 py-3">
-                                    <h5 class="text-xs font-black uppercase tracking-wider text-rose-800">Changed fields</h5>
-                                    @if(count($updatedItems))
-                                        <ul class="mt-2 flex flex-wrap gap-2">
-                                            @foreach($updatedItems as $item)
-                                                <li class="rounded-full border border-rose-100 bg-white px-3 py-1 text-xs font-bold text-rose-700">{{ $item }}</li>
-                                            @endforeach
-                                        </ul>
-                                    @else
-                                        <p class="mt-1 text-xs font-semibold text-slate-500">No specific changed fields are pending for this section.</p>
-                                    @endif
-                                </div>
-
-                                <div>
-                                    <div class="mb-1 flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
-                                        <label class="block text-xs font-bold uppercase tracking-wider text-gray-700">Review Remarks </label>
-                                       
-                                    </div>
-                                    <textarea name="remarks" rows="2" class="w-full rounded-lg border border-gray-300 bg-indigo-50/70 p-3 text-sm font-medium text-gray-800 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-100" placeholder="State reasons for rejection or optional approval notes...">{{ $secReview?->remarks ?? '' }}</textarea>
-                                </div>
-
-                                <div class="flex flex-col items-stretch justify-end gap-3 pt-2 sm:flex-row sm:items-center">
-                                    <button type="submit" name="status" value="rejected" style="background-color: #ffffff; border-color: #dc2626; color: #b91c1c;" class="inline-flex items-center justify-center gap-2 rounded-lg border px-6 py-3 text-xs font-black uppercase tracking-wider shadow-sm transition hover:bg-rose-50 focus:outline-none focus:ring-2 focus:ring-rose-200 active:scale-95">
-                                        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                                        Reject
-                                    </button>
-                                    <button type="submit" name="status" value="approved" style="background-color: #0038a8; border-color: #002f8f; color: #ffffff;" class="inline-flex items-center justify-center gap-2 rounded-lg border px-6 py-3 text-xs font-black uppercase tracking-wider shadow-sm transition hover:opacity-90 focus:outline-none focus:ring-2 focus:ring-blue-200 active:scale-95">
-                                        <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/></svg>
-                                        Approve
-                                    </button>
-                                </div>
-                                @else
-                                    <p class="text-xs text-slate-600">{{ $secReview ? __('Review completed.') : __('No updates awaiting review.') }}</p>
-                                    @if($secReview?->remarks)
-                                        <p class="whitespace-pre-line text-sm text-slate-700">{{ $secReview->remarks }}</p>
-                                    @endif
-                                @endif
-                            </form>
+                                <form method="POST" action="{{ route('pds-reviews.store', $employee) }}" class="mt-4 flex flex-wrap justify-end gap-3">
+                                    @csrf
+                                    <input type="hidden" name="year" value="{{ $selectedYear }}"><input type="hidden" name="section_name" value="{{ $sectionName }}">
+                                    <textarea hidden data-review-remarks name="remarks" maxlength="2000"></textarea>
+                                    <button type="submit" name="status" value="rejected" data-review-action="reject" class="rounded-lg border border-red-300 bg-white px-5 py-2.5 text-sm font-bold text-red-600 hover:bg-red-50">Reject</button>
+                                    <button type="submit" name="status" value="approved" data-review-action="approve" data-approval-question="Approve this PDS section?" data-approval-label="Approve" class="rounded-lg bg-blue-900 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-800">Approve</button>
+                                </form>
+                            @else
+                                <p class="mt-3 text-xs text-slate-500">{{ $sectionReview ? 'Review completed.' : 'No updates awaiting review.' }}</p>
+                            @endif
                         </div>
                     @endforeach
-                </div>
+                </section>
             @endif
+            <x-pds-hr-remarks :reviews="$employee->pdsSectionReviews" />
         </div>
     </div>
 
@@ -1367,5 +1355,19 @@
             .pds-paper { box-shadow: none !important; border: 0 !important; }
             .pds-form-body { padding: 0.25in !important; }
         }
+
+        #pds-data-fields fieldset:disabled input:not([type="hidden"]):not([type="file"]):not([type="radio"]):not([type="checkbox"]),
+        #pds-data-fields fieldset:disabled select,
+        #pds-data-fields fieldset:disabled textarea,
+        #pds-data-fields [data-pds-na-disabled] {
+            background: #f2f4ff !important; color: #94a3b8 !important; -webkit-text-fill-color: #94a3b8 !important;
+            border-bottom: 1px dashed #cbd5e1 !important; cursor: not-allowed !important; opacity: 1 !important;
+        }
+        #pds-data-fields .pds-na-choice input { width:11px !important; height:11px !important; min-height:0 !important; padding:0 !important; }
+        #pds-data-fields input[x-money] { padding-left: 1.65rem !important; }
     </style>
 </x-app-layout>
+
+<x-rejection-dialog />
+
+<x-approval-confirmation />

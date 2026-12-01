@@ -65,6 +65,7 @@ class CtoController extends Controller
 
     private function filterCtoRequests($query, string $search, string $status)
     {
+        app(\App\Services\PersonalArchiveService::class)->exclude($query, 'cto');
         return $query
             ->where(fn ($query) => $query->whereNull('credit_source')->orWhere('credit_source', '!=', 'hr_direct'))
             ->when($search !== '', function ($query) use ($search) {
@@ -80,7 +81,7 @@ class CtoController extends Controller
                         });
                 });
             })
-            ->when(in_array($status, ['pending', 'approved', 'rejected'], true), fn ($query) => $query->where('status', $status));
+            ->when(in_array($status, ['pending', 'approved', 'rejected', 'returned'], true), fn ($query) => $query->where('status', $status));
     }
 
     private function sortCtoRequests($query, string $sort)
@@ -114,15 +115,15 @@ class CtoController extends Controller
         $isHR = in_array($role, ['hrstaff', 'hr staff'], true);
 
         $validated = $request->validate([
-            'status' => 'required|in:approved,rejected',
-            'remarks' => 'nullable|string',
+            'status' => 'required|in:approved,rejected,returned',
+            'remarks' => 'nullable|string|max:2000',
         ]);
 
         $remarks = $validated['remarks'] ?? null;
         $wasFullyApproved = $ctoRequest->status === 'approved';
         // DTR time-out verification is intentionally disabled for the current
         // manual Earn COC policy. HR approval proceeds using the filed hours.
-        DB::transaction(function () use ($validated, $ctoRequest, $role, $employeeId, $isHR, $remarks, $wasFullyApproved) {
+        DB::transaction(function () use ($validated, $ctoRequest, $role, $employeeId, $isHR, $remarks, $wasFullyApproved, $request) {
             $current = CtoRequest::query()->lockForUpdate()->findOrFail($ctoRequest->id);
             abort_unless($current->status === 'pending', 403);
             $ctoRequest->setRawAttributes($current->getAttributes(), true);
@@ -133,7 +134,18 @@ class CtoController extends Controller
             } elseif ($isHR) {
                 abort_unless($ctoRequest->hrstaff_status === 'pending', 403);
             }
-            if ($validated['status'] === 'rejected') {
+            $request->validate(['remarks' => 'required_if:status,rejected,returned|nullable|string|max:2000']);
+            if ($validated['status'] === 'returned') {
+                abort_unless($isHR, 403);
+                $ctoRequest->hrstaff_status = 'returned';
+                $ctoRequest->approved_by_hrstaff = $employeeId;
+                $ctoRequest->hrstaff_remarks = $remarks;
+                $ctoRequest->status = 'returned';
+
+                if ($ctoRequest->employee?->user) {
+                    $ctoRequest->employee->user->notify(new CtoRequestNotification($ctoRequest, 'CTO Request Returned', 'Your CTO request was returned for correction. Review the HR remarks, update the request, and submit it again.'));
+                }
+            } elseif ($validated['status'] === 'rejected') {
                 if ($isHR) {
                     $ctoRequest->hrstaff_status = 'rejected';
                     $ctoRequest->approved_by_hrstaff = $employeeId;

@@ -2,13 +2,22 @@
 
 namespace App\Providers;
 
+use App\Listeners\AuditLogListener;
+use App\Mail\BrevoTransport;
+use App\Mail\DisabledTransport;
+use App\Rules\AcceptablePasswordStrength;
+use App\Services\MailDeliveryConfiguration;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Logout;
+use Illuminate\Mail\Events\MessageSending;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Validation\Rules\Password;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -25,16 +34,22 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        \Illuminate\Support\Facades\Mail::extend('disabled', fn () => new \App\Mail\DisabledTransport());
-        \Illuminate\Validation\Rules\Password::defaults(fn () => \Illuminate\Validation\Rules\Password::min(8)->rules([new \App\Rules\AcceptablePasswordStrength()]));
+        if ($this->app->environment('production')) {
+            URL::forceScheme('https');
+        }
+
+        Mail::extend('disabled', fn () => new DisabledTransport);
+        Mail::extend('brevo', fn () => new BrevoTransport((string) config('services.brevo.key')));
+        Event::listen(MessageSending::class, fn () => app(MailDeliveryConfiguration::class)->assertDeliverable());
+        Password::defaults(fn () => Password::min(8)->rules([new AcceptablePasswordStrength]));
         View::composer(['layouts.app', 'layouts.sidebar', 'dashboard'], function () {
             if (Auth::check()) {
                 Auth::user()->loadMissing('employee');
             }
         });
 
-        Event::listen(Login::class, [\App\Listeners\AuditLogListener::class, 'handleLogin']);
-        Event::listen(Failed::class, [\App\Listeners\AuditLogListener::class, 'handleFailed']);
-        Event::listen(Logout::class, [\App\Listeners\AuditLogListener::class, 'handleLogout']);
+        Event::listen(Login::class, [AuditLogListener::class, 'handleLogin']);
+        Event::listen(Failed::class, [AuditLogListener::class, 'handleFailed']);
+        Event::listen(Logout::class, [AuditLogListener::class, 'handleLogout']);
     }
 }
