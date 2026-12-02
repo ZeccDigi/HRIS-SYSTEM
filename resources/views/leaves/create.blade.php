@@ -492,18 +492,31 @@
                             <x-weekday-date-picker field="start_date" :label="__('Start Date')" model="startDate" />
                             <x-weekday-date-picker field="end_date" :label="__('End Date')" model="endDate" />
                         </div>
-                        <div class="rounded-xl border border-blue-100 bg-blue-50/70 px-4 py-3">
-                            <p class="text-[11px] font-bold uppercase tracking-[0.08em] text-blue-700">{{ __('Leave Days') }}</p>
-                            <p class="mt-1 text-sm font-semibold text-slate-700">
-                                <span x-text="leaveDays"></span>
-                                <span x-text="leaveDays === 1 ? 'weekday counted' : 'weekdays counted'"></span>
-                            </p>
+                        <div class="rounded-xl border border-blue-100 bg-blue-50/70 px-4 py-3 space-y-2.5">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <p class="text-[11px] font-bold uppercase tracking-[0.08em] text-blue-700">{{ __('Leave Days') }}</p>
+                                    <p class="mt-0.5 text-sm font-semibold text-slate-700">
+                                        <span x-text="leaveDays"></span>
+                                        <span x-text="leaveDays === 0.5 ? 'day counted (Half-Day ' + halfDayPeriod.toUpperCase() + ')' : (leaveDays === 1 ? 'weekday counted' : 'weekdays counted')"></span>
+                                    </p>
+                                </div>
+                                <div x-show="canHalfDay" x-cloak class="flex items-center gap-2">
+                                    <label class="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700">
+                                        <input type="checkbox" name="is_half_day" value="1" x-model="isHalfDay" class="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500">
+                                        <span>{{ __('Half-Day (0.5)') }}</span>
+                                    </label>
+                                    <select x-show="isHalfDay" name="half_day_period" x-model="halfDayPeriod" :disabled="!isHalfDay" class="h-8 rounded-lg border-slate-300 bg-white text-xs font-semibold text-slate-700">
+                                        <option value="am">{{ __('Morning (AM)') }}</option>
+                                        <option value="pm">{{ __('Afternoon (PM)') }}</option>
+                                    </select>
+                                </div>
+                            </div>
                         </div>
 
                         <!-- Pay Option -->
                         <div>
                             <span class="block text-[11px] font-bold uppercase tracking-[0.08em] text-slate-600">{{ __('Pay Option') }}</span>
-                            <p class="mt-1 text-xs font-medium text-slate-500">{{ __('If available credits are insufficient, the system will automatically save this request as Without Pay.') }}</p>
                             @php($payOption = old('is_paid', '1'))
                             <div class="mt-2 grid grid-cols-2 gap-3">
                                 <label class="flex cursor-pointer items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm font-semibold text-slate-700 transition hover:border-blue-300 hover:bg-blue-50/40">
@@ -671,6 +684,8 @@
                 monetizationSalary: {{ Js::from($monetizationSalarySource['amount'] ?? '') }},
                 startDate: initialStart || '',
                 endDate: initialEnd || '',
+                isHalfDay: {{ Js::from((bool) old('is_half_day', false)) }},
+                halfDayPeriod: {{ Js::from(old('half_day_period', 'am')) }},
                 minDate,
                 holidayDates: new Set(holidayDates),
                 datePolicy: 'today_or_future',
@@ -760,7 +775,7 @@
                     }
                     this.activePicker = null;
                 },
-                get leaveDays() {
+                get countedWeekdays() {
                     if (!this.startDate || !this.endDate) return 0;
                     const start = new Date(this.startDate + 'T00:00:00');
                     const end = new Date(this.endDate + 'T00:00:00');
@@ -771,6 +786,14 @@
                         const value = this.toIso(date);
                         if (![0, 6].includes(date.getDay()) && !this.holidayDates.has(value)) days++;
                     }
+                    return days;
+                },
+                get canHalfDay() {
+                    return Boolean(this.startDate && this.endDate && this.startDate === this.endDate && this.countedWeekdays === 1);
+                },
+                get leaveDays() {
+                    const days = this.countedWeekdays;
+                    if (this.canHalfDay && this.isHalfDay) return 0.5;
                     return days;
                 },
             };

@@ -5,12 +5,15 @@ namespace App\Http\Controllers;
 use App\Listeners\AuditLogListener;
 use App\Models\Employee;
 use App\Models\LeaveCreditTransaction;
+use App\Models\RetirementRecord;
 use App\Models\User;
 use App\Models\UtilityOption;
 use App\Support\UtilityOptionRegistry;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -41,6 +44,7 @@ class EmployeeController extends Controller
         $year = $employeeYears->containsStrict($year) ? $year : $defaultEmployeeYear;
         $perPage = $this->perPage($request, 'per_page');
         $archivePerPage = $this->perPage($request, 'archive_per_page');
+        $retirementPerPage = $this->perPage($request, 'retirement_per_page');
 
         $employees = $this->employeeIndexQuery($search, $division, $employmentStatus, $year, $sort, $divisionOptions)
             ->paginate($perPage, ['*'], 'employees_page')
@@ -51,7 +55,39 @@ class EmployeeController extends Controller
             ->paginate($archivePerPage, ['*'], 'archive_page')
             ->withQueryString();
 
-        return view('employees.index', compact('employees', 'archivedEmployees', 'divisionOptions', 'search', 'division', 'employmentStatus', 'employeeYears', 'defaultEmployeeYear', 'year', 'sort', 'perPage', 'archivePerPage'));
+        $retirementTableReady = Schema::hasTable('retirement_records');
+        $retirementRecords = $retirementTableReady
+            ? RetirementRecord::query()
+                ->with(['employee.pdsPersonal'])
+                ->orderByDesc('retirement_date')
+                ->orderByDesc('id')
+                ->paginate($retirementPerPage, ['*'], 'retirement_page')
+                ->withQueryString()
+            : new LengthAwarePaginator([], 0, $retirementPerPage);
+
+        $retirementEmployeeOptions = Employee::withTrashed()
+            ->orderBy('lastname')
+            ->orderBy('firstname')
+            ->get(['id', 'firstname', 'middlename', 'lastname', 'division', 'position']);
+
+        return view('employees.index', compact(
+            'employees',
+            'archivedEmployees',
+            'retirementRecords',
+            'retirementEmployeeOptions',
+            'retirementTableReady',
+            'divisionOptions',
+            'search',
+            'division',
+            'employmentStatus',
+            'employeeYears',
+            'defaultEmployeeYear',
+            'year',
+            'sort',
+            'perPage',
+            'archivePerPage',
+            'retirementPerPage'
+        ));
     }
 
     public function filter(Request $request)
@@ -748,6 +784,79 @@ class EmployeeController extends Controller
         $perPage = (int) $request->query($key, 5);
 
         return in_array($perPage, [5, 10, 20, 50], true) ? $perPage : 5;
+    }
+
+    public function storeRetirement(Request $request): RedirectResponse
+    {
+        if (! Schema::hasTable('retirement_records')) {
+            return redirect()->route('employees.index', ['tab' => 'retirement'])
+                ->with('error', 'Please run php artisan migrate before recording retirements.');
+        }
+
+        $validated = $request->validate([
+            'employee_id' => ['required', 'integer', 'exists:employees,id'],
+            'retirement_type' => ['required', Rule::in(['Compulsory (65)', 'Optional (60)', 'Disability', 'Other'])],
+            'retirement_date' => ['required', 'date'],
+            'remarks' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $employee = Employee::withTrashed()->with('pdsPersonal')->findOrFail($validated['employee_id']);
+        $retDate = \Carbon\Carbon::parse($validated['retirement_date']);
+
+        $ageAtRetirement = null;
+        if ($employee->pdsPersonal?->date_of_birth) {
+            try {
+                $dob = \Carbon\Carbon::parse($employee->pdsPersonal->date_of_birth);
+                if ($dob->lte($retDate)) {
+                    $ageAtRetirement = (int) floor($dob->diffInYears($retDate));
+                }
+            } catch (\Throwable) {
+                $ageAtRetirement = null;
+            }
+        }
+
+        $yearsInService = null;
+        if ($employee->service_start_date && $employee->service_start_date->lte($retDate)) {
+            $yearsInService = (int) floor($employee->service_start_date->diffInYears($retDate));
+        }
+
+        RetirementRecord::create([
+            'employee_id' => $employee->id,
+            'retirement_type' => $validated['retirement_type'],
+            'retirement_date' => $retDate->toDateString(),
+            'age_at_retirement' => $ageAtRetirement,
+            'years_in_service' => $yearsInService,
+            'remarks' => trim((string) ($validated['remarks'] ?? '')) ?: null,
+            'recorded_by' => $request->user()?->id,
+        ]);
+
+        $employeeName = trim(($employee->firstname ?? '').' '.($employee->lastname ?? ''));
+        AuditLogListener::logActivity(
+            'Record Retirement',
+            'Employees',
+            "Recorded {$validated['retirement_type']} retirement for {$employeeName} effective {$retDate->toDateString()}.",
+            $request->user()
+        );
+
+        return redirect()->route('employees.index', ['tab' => 'retirement'])
+            ->with('success', "Retirement record added for {$employeeName}.");
+    }
+
+    public function destroyRetirement(Request $request, RetirementRecord $retirementRecord): RedirectResponse
+    {
+        $retirementRecord->loadMissing('employee');
+        $employeeName = trim(($retirementRecord->employee?->firstname ?? '').' '.($retirementRecord->employee?->lastname ?? ''));
+        $retirementRecord->delete();
+
+        AuditLogListener::logActivity(
+            'Archive Retirement Record',
+            'Employees',
+            "Archived retirement record #{$retirementRecord->id} for {$employeeName}.",
+            $request->user()
+        );
+
+        return redirect()->route('employees.index', ['tab' => 'retirement'])
+            ->with('success', 'Retirement record archived.');
     }
 }
 

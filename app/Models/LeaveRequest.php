@@ -14,6 +14,8 @@ class LeaveRequest extends Model
         'leave_type_id',
         'start_date',
         'end_date',
+        'is_half_day',
+        'half_day_period',
         'date_filed',
         'reason',
         'leave_detail_type',
@@ -94,7 +96,11 @@ class LeaveRequest extends Model
     {
         if ($this->is_monetization && $this->monetization_days !== null) return (float) $this->monetization_days;
         if (!$this->start_date || !$this->end_date) return 0;
-        return static::calculateBusinessDays($this->start_date, $this->end_date);
+        $days = static::calculateBusinessDays($this->start_date, $this->end_date);
+        if ($this->is_half_day && $days === 1) {
+            return 0.5;
+        }
+        return (float) $days;
     }
 
     /**
@@ -167,6 +173,7 @@ class LeaveRequest extends Model
             'monetization_verified_at' => 'datetime', 'monetization_posted_at' => 'datetime',
             'start_date' => 'date',
             'end_date' => 'date',
+            'is_half_day' => 'boolean',
             'date_filed' => 'datetime',
             'is_paid' => 'boolean',
             'commutation_requested' => 'boolean',

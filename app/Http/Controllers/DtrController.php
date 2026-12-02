@@ -401,13 +401,21 @@ class DtrController extends Controller
                     continue;
                 }
 
+                $leaveSlots = null;
+                if ($leave->is_half_day && $rangeStart->equalTo($rangeEnd)) {
+                    $leaveSlots = ($leave->half_day_period ?? 'am') === 'pm'
+                        ? ['pm_in' => $leaveReference, 'time_out' => $leaveReference]
+                        : ['time_in' => $leaveReference, 'am_out' => $leaveReference];
+                }
+
                 $this->addAttendanceEvent(
                     $events,
                     (int) $leave->employee_id,
                     $dateKey,
                     $leaveReference,
                     'Leave',
-                    $leaveReference
+                    $leaveReference,
+                    $leaveSlots
                 );
             }
         }

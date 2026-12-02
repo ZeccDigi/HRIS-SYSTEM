@@ -173,6 +173,8 @@ class MyLeaveController extends Controller
             'leave_type_id' => 'required|exists:leave_types,id',
             'start_date' => 'required|date',
             'end_date' => 'required|date|after_or_equal:start_date',
+            'is_half_day' => 'nullable|boolean',
+            'half_day_period' => 'nullable|in:am,pm',
             'is_paid' => 'required|boolean',
             'leave_detail_type' => $this->leaveDetailTypeRules($leaveType),
             'leave_detail' => $this->leaveDetailTextRules($leaveType),
@@ -192,7 +194,15 @@ class MyLeaveController extends Controller
         $validated = [...$validated, ...$this->processLeaveAttachments($request)];
 
         // Calculate duration and reserved credits (pending)
-        $duration = LeaveRequest::calculateBusinessDays($validated['start_date'], $validated['end_date']);
+        $countedDays = LeaveRequest::calculateBusinessDays($validated['start_date'], $validated['end_date']);
+        $isHalfDay = $request->boolean('is_half_day') && $validated['start_date'] === $validated['end_date'] && $countedDays === 1;
+        $duration = $isHalfDay ? 0.5 : (float) $countedDays;
+        if (\Illuminate\Support\Facades\Schema::hasColumn('leave_requests', 'is_half_day')) {
+            $validated['is_half_day'] = $isHalfDay;
+            $validated['half_day_period'] = $isHalfDay ? ($validated['half_day_period'] ?? 'am') : null;
+        } else {
+            unset($validated['is_half_day'], $validated['half_day_period']);
+        }
         $leaveYear = Carbon::parse($validated['start_date'])->year;
         $employee->ensureLeaveCredits($leaveYear);
 
@@ -354,6 +364,8 @@ class MyLeaveController extends Controller
             'leave_type_id' => 'required|exists:leave_types,id',
             'start_date' => 'required|date',
             'end_date' => 'required|date|after_or_equal:start_date',
+            'is_half_day' => 'nullable|boolean',
+            'half_day_period' => 'nullable|in:am,pm',
             'is_paid' => 'required|boolean',
             'leave_detail_type' => $this->leaveDetailTypeRules($leaveType),
             'leave_detail' => $this->leaveDetailTextRules($leaveType),
@@ -372,7 +384,15 @@ class MyLeaveController extends Controller
         $validated['is_monetization'] = false;
         foreach (['monetization_basis', 'monetization_days', 'monetization_salary', 'monetization_salary_grade', 'monetization_salary_step', 'monetization_salary_year', 'monetization_amount', 'monetization_factor', 'monetization_justification', 'monetization_credit_before', 'monetization_credit_after'] as $field) $validated[$field] = null;
         $this->validateLeaveEligibilityAndDates($request, $employee, $leaveType);
-        $duration = LeaveRequest::calculateBusinessDays($validated['start_date'], $validated['end_date']);
+        $countedDays = LeaveRequest::calculateBusinessDays($validated['start_date'], $validated['end_date']);
+        $isHalfDay = $request->boolean('is_half_day') && $validated['start_date'] === $validated['end_date'] && $countedDays === 1;
+        $duration = $isHalfDay ? 0.5 : (float) $countedDays;
+        if (\Illuminate\Support\Facades\Schema::hasColumn('leave_requests', 'is_half_day')) {
+            $validated['is_half_day'] = $isHalfDay;
+            $validated['half_day_period'] = $isHalfDay ? ($validated['half_day_period'] ?? 'am') : null;
+        } else {
+            unset($validated['is_half_day'], $validated['half_day_period']);
+        }
         $leaveYear = Carbon::parse($validated['start_date'])->year;
         $employee->ensureLeaveCredits($leaveYear);
 

@@ -61,6 +61,11 @@ class Employee extends Model
         return $this->hasMany(EmployeeCoreTimeSchedule::class);
     }
 
+    public function retirementRecords(): HasMany
+    {
+        return $this->hasMany(RetirementRecord::class);
+    }
+
     // PDS Relationships
     public function pdsPersonal()
     {

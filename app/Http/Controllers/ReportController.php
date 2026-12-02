@@ -10,6 +10,7 @@ use App\Models\LeaveCredit;
 use App\Models\LeaveRequest;
 use App\Models\LocatorSlip;
 use App\Models\PdsSnapshot;
+use App\Models\RetirementRecord;
 use App\Models\Saln;
 use App\Models\TravelOrder;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -17,6 +18,7 @@ use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\View\View;
 
 class ReportController extends Controller
@@ -106,6 +108,7 @@ class ReportController extends Controller
                 ),
                 'employee_compliance' => $this->employeeComplianceReport($employees, Carbon::parse($to)->year),
                 'employee_loyalty_awards' => $this->employeeLoyaltyAwardsReport($employees, $reportYear),
+                'employee_retirement' => $this->employeeRetirementReport($employees, $reportDivision, $reportEmploymentStatus, $reportYear),
                 'employee_education' => $this->employeeEducationReport($employees, Carbon::parse($to)->year),
                 'employee_birthdays' => $this->employeeBirthdayReport($employees, $from, $to),
                 'leave_report' => $this->leaveReport($reportDivision, $reportEmploymentStatus, $from, $to),
@@ -177,6 +180,7 @@ class ReportController extends Controller
             ['value' => 'hr_overview', 'label' => 'Overview', 'filters' => ['dateRange', 'division', 'employmentStatus']],
             ['value' => 'employee_compliance', 'label' => 'PDS & SALN Compliance', 'filters' => ['dateRange']],
             ['value' => 'employee_loyalty_awards', 'label' => 'Loyalty Awards', 'filters' => ['year']],
+            ['value' => 'employee_retirement', 'label' => 'Retirement Summary', 'filters' => ['year', 'division', 'employmentStatus']],
             ['value' => 'employee_education', 'label' => 'Education Qualifications', 'filters' => ['dateRange']],
             ['value' => 'employee_birthdays', 'label' => 'Birthday', 'filters' => ['dateRange']],
             ['value' => 'attendance_summary', 'label' => 'Attendance Summary', 'filters' => ['dateRange']],
@@ -198,7 +202,7 @@ class ReportController extends Controller
         $subReports = collect($this->reportTypes())->keyBy('value');
 
         return collect([
-            ['value' => 'employee', 'label' => 'Employee Reports', 'reports' => ['hr_overview', 'employee_compliance', 'employee_loyalty_awards', 'employee_education', 'employee_birthdays']],
+            ['value' => 'employee', 'label' => 'Employee Reports', 'reports' => ['hr_overview', 'employee_compliance', 'employee_loyalty_awards', 'employee_retirement', 'employee_education', 'employee_birthdays']],
             ['value' => 'attendance', 'label' => 'Attendance Reports', 'reports' => ['attendance_summary', 'attendance_tardiness', 'attendance_awards']],
             ['value' => 'leave', 'label' => 'Leave Reports', 'reports' => ['leave_report', 'leave_monetization', 'leave_mandatory_missing', 'leave_balance']],
             ['value' => 'locator', 'label' => 'Locator Slip Reports', 'reports' => ['locator_frequency']],
@@ -364,6 +368,107 @@ class ReportController extends Controller
                 $this->chart('Years in Service', 'bar', $rows->map(fn ($row) => ['label' => $row['cells'][0], 'value' => (int) $row['cells'][3]])),
                 $this->chart('Loyalty Qualification', 'doughnut', $this->countCells($rows, 5)),
                 $this->chart('Loyalty Awards by Division', 'bar', $this->bars($rows->where('cells.5', 'Qualified')->countBy('division'))),
+            ]
+        );
+    }
+
+    private function employeeRetirementReport(Collection $employees, string $division, string $employmentStatus, int $year): array
+    {
+        $asOf = Carbon::create($year, 12, 31)->endOfDay();
+        $records = Schema::hasTable('retirement_records')
+            ? RetirementRecord::query()
+                ->with(['employee' => fn ($q) => $q->withTrashed()->with('pdsPersonal')])
+                ->whereHas('employee', fn ($q) => $this->applyEmployeeFilters($q->withTrashed(), $division, $employmentStatus))
+                ->orderByDesc('retirement_date')
+                ->get()
+            : collect();
+
+        $recordedByEmployee = $records->keyBy('employee_id');
+        $rows = collect();
+        $includedEmployees = collect();
+
+        foreach ($records as $record) {
+            $emp = $record->employee;
+            if (! $emp) {
+                continue;
+            }
+            $dobRaw = $emp->pdsPersonal?->date_of_birth;
+            $dobLabel = '--';
+            if ($dobRaw) {
+                try {
+                    $dobLabel = Carbon::parse($dobRaw)->format('M d, Y');
+                } catch (\Throwable) {
+                    $dobLabel = '--';
+                }
+            }
+            $rows->push($this->row([
+                $this->employeeName($emp),
+                $emp->division ?: 'N/A',
+                $dobLabel,
+                $record->age_at_retirement !== null ? (string) $record->age_at_retirement : '--',
+                $record->years_in_service !== null ? (string) $record->years_in_service : '--',
+                $record->retirement_date?->format('M d, Y') ?? '--',
+                'Retired — '.$record->retirement_type,
+            ], $emp));
+            $includedEmployees->push($emp);
+        }
+
+        foreach ($employees as $employee) {
+            if ($recordedByEmployee->has($employee->id) || ! $employee->pdsPersonal?->date_of_birth) {
+                continue;
+            }
+            try {
+                $dob = Carbon::parse($employee->pdsPersonal->date_of_birth);
+            } catch (\Throwable) {
+                continue;
+            }
+            $age = $dob->gt($asOf) ? 0 : (int) floor($dob->diffInYears($asOf));
+            if ($age < 55) {
+                continue;
+            }
+
+            $classification = $age >= 65
+                ? 'Compulsory (65+)'
+                : ($age >= 60 ? 'Optional Eligible (60–64)' : 'Approaching (55–59)');
+
+            $years = $employee->service_start_date && $employee->service_start_date->lte($asOf)
+                ? (string) floor($employee->service_start_date->diffInYears($asOf))
+                : '--';
+
+            $projectedDate = $dob->copy()->addYears(65)->format('M d, Y');
+
+            $rows->push($this->row([
+                $this->employeeName($employee),
+                $employee->division ?: 'N/A',
+                $dob->format('M d, Y'),
+                (string) $age,
+                $years,
+                $projectedDate,
+                $classification,
+            ], $employee));
+            $includedEmployees->push($employee);
+        }
+
+        $compulsoryCount = $rows->where('cells.6', 'Compulsory (65+)')->count();
+        $optionalCount = $rows->where('cells.6', 'Optional Eligible (60–64)')->count();
+        $approachingCount = $rows->where('cells.6', 'Approaching (55–59)')->count();
+
+        return $this->reportPayload(
+            "Retirement Summary — {$year}",
+            [
+                $this->metric('Recorded Retirements', $records->count(), 'blue', 'users'),
+                $this->metric('Compulsory (65+)', $compulsoryCount, 'red', 'clock'),
+                $this->metric('Optional Eligible (60–64)', $optionalCount, 'amber', 'calendar'),
+                $this->metric('Approaching (55–59)', $approachingCount, 'green', 'check'),
+            ],
+            'Retirement Classification',
+            $this->countCells($rows, 6)->all(),
+            ['Employee', 'Division', 'Date of Birth', 'Age', 'Years in Service', 'Retirement / Target Date', 'Classification'],
+            $rows->all(),
+            $includedEmployees->unique('id')->values(),
+            [
+                $this->chart('Retirement Classification', 'doughnut', $this->countCells($rows, 6)),
+                $this->chart('Retirements & Eligibility by Division', 'bar', $this->bars($rows->countBy('division'))),
             ]
         );
     }
