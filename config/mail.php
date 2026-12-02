@@ -37,7 +37,8 @@ return [
 
     'mailers' => [
         'disabled' => ['transport' => 'disabled'],
-        'brevo' => ['transport' => 'brevo'],
+        // 'brevo' => ['transport' => 'brevo'],
+        'apps_script' => ['transport' => 'apps_script'],
 
         'smtp' => [
             'transport' => 'smtp',

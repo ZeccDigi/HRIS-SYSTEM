@@ -3,8 +3,9 @@
 namespace App\Providers;
 
 use App\Listeners\AuditLogListener;
-use App\Mail\BrevoTransport;
+// use App\Mail\BrevoTransport;
 use App\Mail\DisabledTransport;
+use App\Mail\GoogleAppsScriptTransport;
 use App\Rules\AcceptablePasswordStrength;
 use App\Services\MailDeliveryConfiguration;
 use Illuminate\Auth\Events\Failed;
@@ -39,7 +40,11 @@ class AppServiceProvider extends ServiceProvider
         }
 
         Mail::extend('disabled', fn () => new DisabledTransport);
-        Mail::extend('brevo', fn () => new BrevoTransport((string) config('services.brevo.key')));
+        // Mail::extend('brevo', fn () => new BrevoTransport((string) config('services.brevo.key')));
+        Mail::extend('apps_script', fn () => new GoogleAppsScriptTransport(
+            (string) config('services.google_apps_script.url'),
+            (string) config('services.google_apps_script.secret'),
+        ));
         Event::listen(MessageSending::class, fn () => app(MailDeliveryConfiguration::class)->assertDeliverable());
         Password::defaults(fn () => Password::min(8)->rules([new AcceptablePasswordStrength]));
         View::composer(['layouts.app', 'layouts.sidebar', 'dashboard'], function () {

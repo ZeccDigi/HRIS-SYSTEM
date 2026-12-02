@@ -19,7 +19,11 @@ return [
         'key' => env('POSTMARK_API_KEY'),
     ],
 
-    'brevo' => ['key' => env('BREVO_API_KEY')],
+    // 'brevo' => ['key' => env('BREVO_API_KEY')],
+    'google_apps_script' => [
+        'url' => env('GOOGLE_APPS_SCRIPT_URL'),
+        'secret' => env('GOOGLE_APPS_SCRIPT_SECRET'),
+    ],
 
     'resend' => [
         'key' => env('RESEND_API_KEY'),

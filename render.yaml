@@ -37,8 +37,12 @@ services:
       - key: QUEUE_CONNECTION
         value: sync
       - key: MAIL_MAILER
-        value: brevo
-      - key: BREVO_API_KEY
+        value: apps_script
+      # - key: BREVO_API_KEY
+      #   sync: false
+      - key: GOOGLE_APPS_SCRIPT_URL
+        sync: false
+      - key: GOOGLE_APPS_SCRIPT_SECRET
         sync: false
       - key: MAIL_FROM_ADDRESS
         sync: false
