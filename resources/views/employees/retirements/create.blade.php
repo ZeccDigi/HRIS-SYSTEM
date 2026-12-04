@@ -1,9 +1,13 @@
 <x-app-layout>
     <x-slot name="title">{{ __('Record Retirement') }}</x-slot>
+    <x-slot name="header">
+        <x-page-action :href="route('employees.index', ['tab' => 'retirement'])" />
+    </x-slot>
 
     @php
         $pickerEmployees = $employees->map(fn ($emp) => [
             'id' => (int) $emp->id,
+            'rfid' => (string) ($emp->rfid_number ?? ''),
             'name' => trim($emp->lastname.', '.$emp->firstname.($emp->middlename ? ' '.$emp->middlename : '')),
             'division' => (string) ($emp->division ?? ''),
             'position' => (string) ($emp->position ?? ''),
@@ -11,11 +15,7 @@
         $oldSelectedIds = collect(old('employee_ids', []))->map(fn ($id) => (int) $id)->values()->all();
     @endphp
 
-    <div class="py-2">
-        <div class="mx-auto w-full px-1 sm:px-2">
-            <div class="mb-3">
-                <x-page-action :href="route('employees.index', ['tab' => 'retirement'])" />
-            </div>
+    <div class="p-4 sm:p-6">
 
             @if(! $retirementTableReady)
                 <div class="mb-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs font-semibold text-amber-800">
@@ -33,11 +33,10 @@
                 </div>
             @endif
 
-            <div class="overflow-hidden rounded-xl border border-gray-100 bg-white shadow-sm">
-                <form method="POST"
-                      action="{{ route('employees.retirements.store') }}"
-                      class="space-y-5 p-4 sm:p-5"
-                      x-data="{
+            <form method="POST"
+                  action="{{ route('employees.retirements.store') }}"
+                  class="space-y-4"
+                  x-data="{
                           empSearch: '',
                           selectedIds: @js($oldSelectedIds),
                           employees: @js($pickerEmployees),
@@ -45,7 +44,7 @@
                               const q = this.empSearch.trim().toLowerCase();
                               if (!q) return this.employees;
                               return this.employees.filter(e =>
-                                  String(e.id).includes(q)
+                                  e.rfid.toLowerCase().includes(q)
                                   || e.name.toLowerCase().includes(q)
                                   || e.division.toLowerCase().includes(q)
                                   || e.position.toLowerCase().includes(q)
@@ -120,17 +119,17 @@
 
                         <input type="search"
                                x-model="empSearch"
-                               placeholder="{{ __('Search by Employee ID, name, division, or position...') }}"
-                               class="mb-2 h-9 w-full rounded-lg border-gray-300 px-3 text-sm text-slate-700 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
+                               placeholder="{{ __('Search by RFID, name, division, or position...') }}"
+                               class="mb-2 h-9 w-full rounded-lg border-gray-300 bg-white px-3 text-sm text-slate-700 shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
 
-                        <div class="max-h-72 overflow-y-auto rounded-xl border border-gray-200 divide-y divide-gray-100">
+                        <div class="max-h-72 overflow-y-auto rounded-xl border border-gray-200 bg-white divide-y divide-gray-100">
                             <template x-for="emp in filteredEmployees" :key="emp.id">
                                 <label class="flex cursor-pointer items-center gap-3 px-3 py-2.5 text-sm transition hover:bg-slate-50">
                                     <input type="checkbox"
                                            :checked="selectedIds.includes(emp.id)"
                                            @change="toggle(emp.id)"
                                            class="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500">
-                                    <span class="w-16 shrink-0 font-mono text-xs font-semibold text-slate-500" x-text="emp.id"></span>
+                                    <span class="w-28 shrink-0 font-mono text-xs font-semibold" :class="emp.rfid ? 'text-blue-700' : 'italic text-slate-400'" x-text="emp.rfid || 'No RFID'"></span>
                                     <span class="min-w-0 flex-1 truncate font-semibold text-slate-800" x-text="emp.name"></span>
                                     <span class="hidden shrink-0 text-xs text-slate-500 sm:inline" x-text="emp.division || '—'"></span>
                                     <span class="hidden shrink-0 text-xs text-slate-400 md:inline" x-text="emp.position || '—'"></span>
@@ -141,8 +140,6 @@
                             </div>
                         </div>
                     </div>
-                </form>
-            </div>
-        </div>
+            </form>
     </div>
 </x-app-layout>

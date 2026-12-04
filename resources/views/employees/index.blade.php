@@ -316,7 +316,7 @@
                         <table class="min-w-full w-full divide-y divide-gray-200">
                             <thead>
                                 <tr class="bg-gray-50">
-                                    <th class="whitespace-nowrap px-2 py-2.5 text-left text-[11px] font-black uppercase tracking-wider text-gray-500">{{ __('Employee ID') }}</th>
+                                    <th class="whitespace-nowrap px-2 py-2.5 text-left text-[11px] font-black uppercase tracking-wider text-gray-500">{{ __('RFID') }}</th>
                                     <th class="whitespace-nowrap px-2 py-2.5 text-left text-[11px] font-black uppercase tracking-wider text-gray-500">{{ __('Employee') }}</th>
                                     <th class="whitespace-nowrap px-2 py-2.5 text-left text-[11px] font-black uppercase tracking-wider text-gray-500">{{ __('Division') }}</th>
                                     <th class="whitespace-nowrap px-2 py-2.5 text-left text-[11px] font-black uppercase tracking-wider text-gray-500">{{ __('Position') }}</th>
@@ -333,7 +333,7 @@
                                 @forelse($retirementRecords as $retRecord)
                                     @php($retEmployee = $retRecord->employee)
                                     <tr class="transition-colors duration-200 hover:bg-gray-50">
-                                        <td class="whitespace-nowrap px-2 py-2 text-[13px] font-mono font-semibold text-gray-600">{{ $retRecord->employee_id }}</td>
+                                        <td class="whitespace-nowrap px-2 py-2 text-[13px] font-mono font-semibold text-gray-600">{{ $retEmployee?->rfid_number ?: '—' }}</td>
                                         <td class="whitespace-nowrap px-2 py-2 text-[13px] font-semibold text-gray-900">
                                             {{ $retEmployee ? trim($retEmployee->lastname.', '.$retEmployee->firstname.' '.($retEmployee->middlename ?? '')) : 'Employee #'.$retRecord->employee_id }}
                                         </td>

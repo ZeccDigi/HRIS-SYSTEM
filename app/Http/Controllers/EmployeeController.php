@@ -797,7 +797,7 @@ class EmployeeController extends Controller
         $employees = Employee::query()
             ->orderBy('lastname')
             ->orderBy('firstname')
-            ->get(['id', 'firstname', 'middlename', 'lastname', 'division', 'position']);
+            ->get(['id', 'firstname', 'middlename', 'lastname', 'division', 'position', 'rfid_number']);
 
         return view('employees.retirements.create', compact('employees', 'retirementTableReady'));
     }
