@@ -8,6 +8,7 @@ use App\Models\LeaveCreditTransaction;
 use App\Models\RetirementRecord;
 use App\Models\User;
 use App\Models\UtilityOption;
+use App\Services\RetirementLifecycleService;
 use App\Support\UtilityOptionRegistry;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -33,6 +34,8 @@ class EmployeeController extends Controller
 
     public function index(Request $request): View
     {
+        app(RetirementLifecycleService::class)->processDueArchives();
+
         $divisionOptions = $this->divisionOptions();
         $search = trim((string) $request->query('search', ''));
         $division = (string) $request->query('division', '');
@@ -65,7 +68,7 @@ class EmployeeController extends Controller
                 ->withQueryString()
             : new LengthAwarePaginator([], 0, $retirementPerPage);
 
-        $retirementEmployeeOptions = Employee::withTrashed()
+        $retirementEmployeeOptions = Employee::query()
             ->orderBy('lastname')
             ->orderBy('firstname')
             ->get(['id', 'firstname', 'middlename', 'lastname', 'division', 'position']);
@@ -786,7 +789,20 @@ class EmployeeController extends Controller
         return in_array($perPage, [5, 10, 20, 50], true) ? $perPage : 5;
     }
 
-    public function storeRetirement(Request $request): RedirectResponse
+    public function createRetirement(): View
+    {
+        app(RetirementLifecycleService::class)->processDueArchives();
+
+        $retirementTableReady = Schema::hasTable('retirement_records');
+        $employees = Employee::query()
+            ->orderBy('lastname')
+            ->orderBy('firstname')
+            ->get(['id', 'firstname', 'middlename', 'lastname', 'division', 'position']);
+
+        return view('employees.retirements.create', compact('employees', 'retirementTableReady'));
+    }
+
+    public function storeRetirement(Request $request, RetirementLifecycleService $lifecycle): RedirectResponse
     {
         if (! Schema::hasTable('retirement_records')) {
             return redirect()->route('employees.index', ['tab' => 'retirement'])
@@ -794,52 +810,91 @@ class EmployeeController extends Controller
         }
 
         $validated = $request->validate([
-            'employee_id' => ['required', 'integer', 'exists:employees,id'],
+            'employee_ids' => ['required_without:employee_id', 'array', 'min:1'],
+            'employee_ids.*' => ['integer', 'exists:employees,id'],
+            'employee_id' => ['nullable', 'integer', 'exists:employees,id'],
             'retirement_type' => ['required', Rule::in(['Compulsory (65)', 'Optional (60)', 'Disability', 'Other'])],
             'retirement_date' => ['required', 'date'],
             'remarks' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $employee = Employee::withTrashed()->with('pdsPersonal')->findOrFail($validated['employee_id']);
+        $employeeIds = collect($validated['employee_ids'] ?? [])
+            ->when(! empty($validated['employee_id']), fn ($c) => $c->push($validated['employee_id']))
+            ->map(fn ($id) => (int) $id)
+            ->unique()
+            ->values();
+
+        $employees = Employee::withTrashed()
+            ->with('pdsPersonal')
+            ->whereIn('id', $employeeIds)
+            ->get();
+
         $retDate = \Carbon\Carbon::parse($validated['retirement_date']);
+        $remarks = trim((string) ($validated['remarks'] ?? '')) ?: null;
+        $hasGraceColumns = Schema::hasColumn('retirement_records', 'account_archive_at')
+            && Schema::hasColumn('retirement_records', 'archived_at');
+        $archiveAt = $lifecycle->computeArchiveAt($retDate);
+        $now = now('Asia/Manila');
 
-        $ageAtRetirement = null;
-        if ($employee->pdsPersonal?->date_of_birth) {
-            try {
-                $dob = \Carbon\Carbon::parse($employee->pdsPersonal->date_of_birth);
-                if ($dob->lte($retDate)) {
-                    $ageAtRetirement = (int) floor($dob->diffInYears($retDate));
-                }
-            } catch (\Throwable) {
+        $recordedNames = [];
+
+        DB::transaction(function () use ($employees, $validated, $retDate, $remarks, $hasGraceColumns, $archiveAt, $now, $request, &$recordedNames) {
+            foreach ($employees as $employee) {
                 $ageAtRetirement = null;
+                if ($employee->pdsPersonal?->date_of_birth) {
+                    try {
+                        $dob = \Carbon\Carbon::parse($employee->pdsPersonal->date_of_birth);
+                        if ($dob->lte($retDate)) {
+                            $ageAtRetirement = (int) floor($dob->diffInYears($retDate));
+                        }
+                    } catch (\Throwable) {
+                        $ageAtRetirement = null;
+                    }
+                }
+
+                $yearsInService = null;
+                if ($employee->service_start_date && $employee->service_start_date->lte($retDate)) {
+                    $yearsInService = (int) floor($employee->service_start_date->diffInYears($retDate));
+                }
+
+                $payload = [
+                    'employee_id' => $employee->id,
+                    'retirement_type' => $validated['retirement_type'],
+                    'retirement_date' => $retDate->toDateString(),
+                    'age_at_retirement' => $ageAtRetirement,
+                    'years_in_service' => $yearsInService,
+                    'remarks' => $remarks,
+                    'recorded_by' => $request->user()?->id,
+                ];
+
+                if ($hasGraceColumns) {
+                    $payload['account_archive_at'] = $archiveAt;
+                    $payload['archived_at'] = $employee->trashed() ? $now : null;
+                }
+
+                RetirementRecord::create($payload);
+                $recordedNames[] = trim(($employee->firstname ?? '').' '.($employee->lastname ?? ''));
             }
-        }
+        });
 
-        $yearsInService = null;
-        if ($employee->service_start_date && $employee->service_start_date->lte($retDate)) {
-            $yearsInService = (int) floor($employee->service_start_date->diffInYears($retDate));
-        }
+        $count = count($recordedNames);
+        $namesSummary = $count <= 3
+            ? implode(', ', $recordedNames)
+            : implode(', ', array_slice($recordedNames, 0, 3)).' +'.($count - 3).' more';
 
-        RetirementRecord::create([
-            'employee_id' => $employee->id,
-            'retirement_type' => $validated['retirement_type'],
-            'retirement_date' => $retDate->toDateString(),
-            'age_at_retirement' => $ageAtRetirement,
-            'years_in_service' => $yearsInService,
-            'remarks' => trim((string) ($validated['remarks'] ?? '')) ?: null,
-            'recorded_by' => $request->user()?->id,
-        ]);
-
-        $employeeName = trim(($employee->firstname ?? '').' '.($employee->lastname ?? ''));
         AuditLogListener::logActivity(
             'Record Retirement',
             'Employees',
-            "Recorded {$validated['retirement_type']} retirement for {$employeeName} effective {$retDate->toDateString()}.",
+            "Recorded {$validated['retirement_type']} retirement for {$count} employee(s) ({$namesSummary}) effective {$retDate->toDateString()}; archive scheduled on {$archiveAt->toDateString()}.",
             $request->user()
         );
 
+        $message = $count === 1
+            ? "Retirement record added for {$recordedNames[0]}. Account will be disabled and archived after 7 days (on {$archiveAt->format('M d, Y')})."
+            : "Recorded retirement for {$count} employees. Accounts will be disabled and archived after 7 days (on {$archiveAt->format('M d, Y')}).";
+
         return redirect()->route('employees.index', ['tab' => 'retirement'])
-            ->with('success', "Retirement record added for {$employeeName}.");
+            ->with('success', $message);
     }
 
     public function destroyRetirement(Request $request, RetirementRecord $retirementRecord): RedirectResponse

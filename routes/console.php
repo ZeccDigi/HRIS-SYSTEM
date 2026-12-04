@@ -19,3 +19,12 @@ Schedule::command('activity:prune-visits')
 Schedule::command('system:backup --type=full --prune')
     ->dailyAt('02:00')
     ->withoutOverlapping();
+
+Artisan::command('retirements:process-archive', function (\App\Services\RetirementLifecycleService $service) {
+    $count = $service->processDueArchives();
+    $this->info("Processed {$count} due retirement archive(s).");
+})->purpose('Disable accounts and archive retired employees after the 7-day grace period');
+
+Schedule::command('retirements:process-archive')
+    ->hourly()
+    ->withoutOverlapping();

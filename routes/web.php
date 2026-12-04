@@ -80,6 +80,7 @@ Route::middleware(['auth', 'account.active', 'approved', 'password.changed'])->g
         Route::patch('/hr/core-time/{coreTimeRequest}', [\App\Http\Controllers\CoreTimeRequestController::class, 'review'])->name('hr.core-time.review');
     });
     Route::patch('employees/{employee}/core-time', [EmployeeController::class, 'updateCoreTime'])->name('employees.core-time.update')->middleware('role:ADMIN,HRSTAFF');
+    Route::get('employees/retirements/create', [EmployeeController::class, 'createRetirement'])->name('employees.retirements.create')->middleware('role:ADMIN,HRSTAFF');
     Route::post('employees/retirements', [EmployeeController::class, 'storeRetirement'])->name('employees.retirements.store')->middleware('role:ADMIN,HRSTAFF');
     Route::delete('employees/retirements/{retirementRecord}', [EmployeeController::class, 'destroyRetirement'])->name('employees.retirements.destroy')->middleware('role:ADMIN,HRSTAFF');
     Route::prefix('employees/bulk-import')->name('employees.bulk.')->middleware('role:ADMIN,HRSTAFF')->group(function () {

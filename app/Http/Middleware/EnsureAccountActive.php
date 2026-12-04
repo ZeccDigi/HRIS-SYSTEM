@@ -2,6 +2,8 @@
 
 namespace App\Http\Middleware;
 
+use App\Models\Employee;
+use App\Services\RetirementLifecycleService;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,6 +20,16 @@ class EnsureAccountActive
     public function handle(Request $request, Closure $next): Response|RedirectResponse
     {
         $user = $request->user();
+
+        if ($user && $user->account_status !== 'disabled') {
+            $employeeId = Employee::withTrashed()->where('user_id', $user->id)->value('id');
+            if ($employeeId) {
+                $processed = app(RetirementLifecycleService::class)->processDueArchives((int) $employeeId);
+                if ($processed > 0) {
+                    $user->refresh();
+                }
+            }
+        }
 
         if (! $user || $user->account_status !== 'disabled') {
             return $next($request);

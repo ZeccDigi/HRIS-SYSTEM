@@ -18,6 +18,8 @@ class RetirementRecord extends Model
         'years_in_service',
         'remarks',
         'recorded_by',
+        'account_archive_at',
+        'archived_at',
     ];
 
     protected function casts(): array
@@ -26,6 +28,8 @@ class RetirementRecord extends Model
             'retirement_date' => 'date',
             'age_at_retirement' => 'integer',
             'years_in_service' => 'integer',
+            'account_archive_at' => 'datetime',
+            'archived_at' => 'datetime',
         ];
     }
 

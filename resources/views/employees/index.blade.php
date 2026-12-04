@@ -64,13 +64,13 @@
                             class="px-4 py-2 text-sm font-semibold rounded-lg transition"
                             :class="tab === 'archived' ? 'bg-slate-200 text-slate-800' : 'text-gray-500 hover:text-gray-700'"
                             @click="tab = 'archived'">
-                        Archived Employees ({{ $archivedEmployees->total() }})
+                        Archived Employees
                     </button>
                     <button type="button"
                             class="px-4 py-2 text-sm font-semibold rounded-lg transition"
                             :class="tab === 'retirement' ? 'bg-indigo-100 text-indigo-700' : 'text-gray-500 hover:text-gray-700'"
                             @click="tab = 'retirement'">
-                        Retirement Records ({{ $retirementRecords->total() }})
+                        Retirement Records
                     </button>
                 </div>
                 </div>
@@ -85,11 +85,21 @@
                         </select>
                     </div>
                     <a href="{{ route('employees.create') }}"
+                       x-show="tab !== 'retirement'"
                        class="inline-flex h-9 items-center justify-center rounded-xl bg-indigo-600 px-4 text-xs font-black uppercase tracking-widest text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2">
                         <svg class="mr-1.5 h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
                         </svg>
                         {{ __('Add Employee') }}
+                    </a>
+                    <a href="{{ route('employees.retirements.create') }}"
+                       x-show="tab === 'retirement'"
+                       x-cloak
+                       class="inline-flex h-9 items-center justify-center rounded-xl bg-indigo-600 px-4 text-xs font-black uppercase tracking-widest text-white shadow-sm transition hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2">
+                        <svg class="mr-1.5 h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4" />
+                        </svg>
+                        {{ __('Record') }}
                     </a>
                 </div>
             </div>
@@ -301,54 +311,12 @@
                     </div>
                 @endif
 
-                <form method="POST" action="{{ route('employees.retirements.store') }}" class="rounded-xl border border-gray-200 bg-white p-3 shadow-sm">
-                    @csrf
-                    <div class="grid gap-2.5 md:grid-cols-12 md:items-end">
-                        <div class="md:col-span-4">
-                            <label for="retirement_employee_id" class="mb-1 block text-[10px] font-black uppercase tracking-wider text-slate-500">{{ __('Employee') }}</label>
-                            <select id="retirement_employee_id" name="employee_id" required class="h-9 w-full rounded-lg border-gray-300 text-xs font-semibold text-slate-700">
-                                <option value="">{{ __('Select employee...') }}</option>
-                                @foreach($retirementEmployeeOptions as $empOption)
-                                    <option value="{{ $empOption->id }}">
-                                        {{ $empOption->lastname }}, {{ $empOption->firstname }}{{ $empOption->division ? ' — '.$empOption->division : '' }}
-                                    </option>
-                                @endforeach
-                            </select>
-                        </div>
-
-                        <div class="md:col-span-2">
-                            <label for="retirement_type" class="mb-1 block text-[10px] font-black uppercase tracking-wider text-slate-500">{{ __('Retirement Type') }}</label>
-                            <select id="retirement_type" name="retirement_type" required class="h-9 w-full rounded-lg border-gray-300 text-xs font-semibold text-slate-700">
-                                <option value="Compulsory (65)">{{ __('Compulsory (65)') }}</option>
-                                <option value="Optional (60)">{{ __('Optional (60)') }}</option>
-                                <option value="Disability">{{ __('Disability') }}</option>
-                                <option value="Other">{{ __('Other') }}</option>
-                            </select>
-                        </div>
-
-                        <div class="md:col-span-2">
-                            <label for="retirement_date" class="mb-1 block text-[10px] font-black uppercase tracking-wider text-slate-500">{{ __('Retirement Date') }}</label>
-                            <input id="retirement_date" type="date" name="retirement_date" value="{{ now('Asia/Manila')->toDateString() }}" required class="h-9 w-full rounded-lg border-gray-300 text-xs text-slate-700">
-                        </div>
-
-                        <div class="md:col-span-2">
-                            <label for="retirement_remarks" class="mb-1 block text-[10px] font-black uppercase tracking-wider text-slate-500">{{ __('Remarks') }}</label>
-                            <input id="retirement_remarks" type="text" name="remarks" maxlength="1000" placeholder="{{ __('Optional notes...') }}" class="h-9 w-full rounded-lg border-gray-300 text-xs text-slate-700">
-                        </div>
-
-                        <div class="md:col-span-2">
-                            <button type="submit" {{ $retirementTableReady ? '' : 'disabled' }} class="inline-flex h-9 w-full items-center justify-center rounded-lg bg-[#0038a8] px-3 text-[11px] font-black uppercase tracking-wider text-white transition hover:bg-[#002f8f] disabled:cursor-not-allowed disabled:opacity-50">
-                                {{ __('+ Record Retirement') }}
-                            </button>
-                        </div>
-                    </div>
-                </form>
-
                 <div class="overflow-hidden rounded-xl border border-gray-200 bg-white">
                     <div class="w-full max-w-full min-w-0 overflow-x-auto">
                         <table class="min-w-full w-full divide-y divide-gray-200">
                             <thead>
                                 <tr class="bg-gray-50">
+                                    <th class="whitespace-nowrap px-2 py-2.5 text-left text-[11px] font-black uppercase tracking-wider text-gray-500">{{ __('Employee ID') }}</th>
                                     <th class="whitespace-nowrap px-2 py-2.5 text-left text-[11px] font-black uppercase tracking-wider text-gray-500">{{ __('Employee') }}</th>
                                     <th class="whitespace-nowrap px-2 py-2.5 text-left text-[11px] font-black uppercase tracking-wider text-gray-500">{{ __('Division') }}</th>
                                     <th class="whitespace-nowrap px-2 py-2.5 text-left text-[11px] font-black uppercase tracking-wider text-gray-500">{{ __('Position') }}</th>
@@ -357,6 +325,7 @@
                                     <th class="whitespace-nowrap px-2 py-2.5 text-center text-[11px] font-black uppercase tracking-wider text-gray-500">{{ __('Age') }}</th>
                                     <th class="whitespace-nowrap px-2 py-2.5 text-center text-[11px] font-black uppercase tracking-wider text-gray-500">{{ __('Years in Service') }}</th>
                                     <th class="whitespace-nowrap px-2 py-2.5 text-left text-[11px] font-black uppercase tracking-wider text-gray-500">{{ __('Remarks') }}</th>
+                                    <th class="whitespace-nowrap px-2 py-2.5 text-left text-[11px] font-black uppercase tracking-wider text-gray-500">{{ __('Account Status') }}</th>
                                     <th class="whitespace-nowrap px-2 py-2.5 text-center text-[11px] font-black uppercase tracking-wider text-gray-500">{{ __('Actions') }}</th>
                                 </tr>
                             </thead>
@@ -364,6 +333,7 @@
                                 @forelse($retirementRecords as $retRecord)
                                     @php($retEmployee = $retRecord->employee)
                                     <tr class="transition-colors duration-200 hover:bg-gray-50">
+                                        <td class="whitespace-nowrap px-2 py-2 text-[13px] font-mono font-semibold text-gray-600">{{ $retRecord->employee_id }}</td>
                                         <td class="whitespace-nowrap px-2 py-2 text-[13px] font-semibold text-gray-900">
                                             {{ $retEmployee ? trim($retEmployee->lastname.', '.$retEmployee->firstname.' '.($retEmployee->middlename ?? '')) : 'Employee #'.$retRecord->employee_id }}
                                         </td>
@@ -376,6 +346,17 @@
                                         <td class="whitespace-nowrap px-2 py-2 text-center text-[13px] text-gray-600">{{ $retRecord->age_at_retirement ?? '—' }}</td>
                                         <td class="whitespace-nowrap px-2 py-2 text-center text-[13px] text-gray-600">{{ $retRecord->years_in_service ?? '—' }}</td>
                                         <td class="px-2 py-2 text-[13px] text-gray-500">{{ $retRecord->remarks ?: '—' }}</td>
+                                        <td class="whitespace-nowrap px-2 py-2">
+                                            @if($retRecord->archived_at || ($retEmployee && $retEmployee->trashed()))
+                                                <span class="inline-flex rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-700">{{ __('Archived') }}</span>
+                                            @elseif($retRecord->account_archive_at)
+                                                <span class="inline-flex rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-bold text-amber-700">
+                                                    {{ __('Grace until') }} {{ $retRecord->account_archive_at->timezone('Asia/Manila')->format('M d, Y') }}
+                                                </span>
+                                            @else
+                                                <span class="inline-flex rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700">{{ __('Active') }}</span>
+                                            @endif
+                                        </td>
                                         <td class="whitespace-nowrap px-2 py-2 text-center">
                                             <div class="inline-flex items-center gap-1">
                                                 @if($retEmployee && ! $retEmployee->trashed())
@@ -395,7 +376,7 @@
                                     </tr>
                                 @empty
                                     <tr>
-                                        <td colspan="9" class="px-6 py-10 text-center text-xs text-gray-500">
+                                        <td colspan="11" class="px-6 py-10 text-center text-xs text-gray-500">
                                             {{ __('No retirement records yet.') }}
                                         </td>
                                     </tr>
