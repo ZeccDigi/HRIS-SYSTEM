@@ -4,6 +4,7 @@ namespace App\Support;
 
 use App\Models\PdsPersonalInformation;
 use App\Models\UtilityOption;
+use Illuminate\Support\Facades\DB;
 
 class UtilityOptionRegistry
 {
@@ -85,8 +86,105 @@ class UtilityOptionRegistry
             }
         }
 
+        self::ensurePhLocations();
         self::removeDeprecatedOptions();
         self::syncExistingLocations();
+    }
+
+    public static function ensurePhLocations(): void
+    {
+        $path = database_path('data/ph-locations.json');
+        if (! is_file($path)) {
+            return;
+        }
+
+        $groups = [
+            'ph_regions' => null,
+            'ph_provinces' => 'ph_regions',
+            'ph_cities' => 'ph_provinces',
+            'ph_barangays' => 'ph_cities',
+        ];
+
+        $needsAny = false;
+        foreach (['ph_provinces', 'ph_cities', 'ph_barangays'] as $requiredGroup) {
+            if (UtilityOption::query()->where('group_key', $requiredGroup)->doesntExist()) {
+                $needsAny = true;
+                break;
+            }
+        }
+
+        if (! $needsAny) {
+            return;
+        }
+
+        $decoded = json_decode((string) file_get_contents($path), true);
+        if (! is_array($decoded)) {
+            return;
+        }
+
+        DB::transaction(function () use ($decoded, $groups) {
+            $now = now();
+
+            foreach ($groups as $groupKey => $parentGroup) {
+                $items = $decoded[$groupKey] ?? [];
+                if (! is_array($items) || $items === []) {
+                    continue;
+                }
+
+                if ($groupKey === 'ph_regions') {
+                    foreach ($items as $index => $item) {
+                        $value = (string) ($item[0] ?? '');
+                        if ($value === '') {
+                            continue;
+                        }
+                        UtilityOption::withTrashed()->firstOrCreate(
+                            [
+                                'group_key' => $groupKey,
+                                'value' => $value,
+                                'parent_value' => null,
+                            ],
+                            [
+                                'label' => $value,
+                                'parent_group' => null,
+                                'sort_order' => $index + 1,
+                                'is_active' => true,
+                            ]
+                        );
+                    }
+                    continue;
+                }
+
+                if (UtilityOption::query()->where('group_key', $groupKey)->exists()) {
+                    continue;
+                }
+
+                $sortOrder = 1;
+                foreach (array_chunk($items, 500) as $chunk) {
+                    $payload = [];
+                    foreach ($chunk as $item) {
+                        $value = (string) ($item[0] ?? '');
+                        if ($value === '') {
+                            continue;
+                        }
+                        $payload[] = [
+                            'group_key' => $groupKey,
+                            'label' => $value,
+                            'value' => $value,
+                            'parent_group' => $parentGroup,
+                            'parent_value' => $item[1] !== null ? (string) $item[1] : null,
+                            'sort_order' => $sortOrder++,
+                            'is_active' => true,
+                            'created_at' => $now,
+                            'updated_at' => $now,
+                        ];
+                    }
+
+                    if ($payload !== []) {
+                        UtilityOption::insert($payload);
+                    }
+                }
+            }
+        });
     }
 
     public static function defaultOptions(): array

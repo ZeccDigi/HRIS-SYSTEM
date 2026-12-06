@@ -90,12 +90,13 @@
             cursor: default !important;
         }
         .pds-line-page .pds-form-body input[type="radio"],
-        .pds-line-page .pds-form-body input[type="checkbox"] {
+        .pds-line-page .pds-form-body input[type="checkbox"],
+        .pds-line-page .pds-form-body label {
             pointer-events: none !important;
             cursor: default !important;
             accent-color: #3730a3 !important;
         }
-        .pds-line-page .pds-form-body button:not([type="submit"]),
+        .pds-line-page .pds-form-body button,
         .pds-line-page .pds-form-body input[type="file"] {
             display: none !important;
         }
@@ -169,21 +170,30 @@
             barangays: @js($locationOptionSets['ph_barangays'])
         },
         cityZipCodes: @js($cityZipCodes),
-        optionsFor(options, parentValue) {
-            if (!parentValue) return options;
+        optionsFor(options, parentValue, currentValue = '') {
+            if (!parentValue) {
+                return currentValue ? [{ label: currentValue, value: currentValue }] : [];
+            }
 
             const linkedOptions = options.filter((option) => String(option.parent_value || '') === String(parentValue));
 
-            return linkedOptions.length ? linkedOptions : options.filter((option) => !option.parent_value);
+            if (linkedOptions.length) {
+                if (currentValue && !linkedOptions.some((o) => String(o.value) === String(currentValue))) {
+                    return [{ label: currentValue, value: currentValue }, ...linkedOptions];
+                }
+                return linkedOptions;
+            }
+
+            return options.filter((option) => !option.parent_value);
         },
         provinceOptions(prefix) {
-            return this.optionsFor(this.locationOptions.provinces, this.addresses[`${prefix}_region`]);
+            return this.optionsFor(this.locationOptions.provinces, this.addresses[`${prefix}_region`], this.addresses[`${prefix}_province`]);
         },
         cityOptions(prefix) {
-            return this.optionsFor(this.locationOptions.cities, this.addresses[`${prefix}_province`]);
+            return this.optionsFor(this.locationOptions.cities, this.addresses[`${prefix}_province`], this.addresses[`${prefix}_city`]);
         },
         barangayOptions(prefix) {
-            return this.optionsFor(this.locationOptions.barangays, this.addresses[`${prefix}_city`]);
+            return this.optionsFor(this.locationOptions.barangays, this.addresses[`${prefix}_city`], this.addresses[`${prefix}_barangay`]);
         },
         resetAddress(prefix, level) {
             if (level === 'region') {
@@ -208,8 +218,15 @@
             const province = this.addresses[`${prefix}_province`] || '';
             const city = this.addresses[`${prefix}_city`] || '';
             const selectedKey = this.normalizeLocationKey(`${province}|${city}`);
-            const zipMatch = Object.entries(this.cityZipCodes)
+            let zipMatch = Object.entries(this.cityZipCodes)
                 .find(([key]) => this.normalizeLocationKey(key) === selectedKey);
+
+            if (!zipMatch && city) {
+                const normalizedCity = this.normalizeLocationKey(city);
+                zipMatch = Object.entries(this.cityZipCodes)
+                    .find(([key]) => this.normalizeLocationKey(key.split('|')[1] || '') === normalizedCity);
+            }
+
             const zip = zipMatch ? zipMatch[1] : '';
 
             this.addresses[`${prefix}_zip_code`] = zip;
@@ -435,6 +452,7 @@
                         <fieldset :disabled="!editing" @disabled(!$errors->any()) class="min-w-0 border-0 p-0 m-0">
                 @else
                     <div id="pds-data-fields" class="pds-form-body px-2 pb-6 pt-4">
+                        <fieldset disabled class="min-w-0 border-0 p-0 m-0">
                 @endif
 
                     <!-- Section I: Personal Information -->
@@ -1165,6 +1183,7 @@
                 @if(!($isReadOnly ?? false))
                     </form>
                 @else
+                    </fieldset>
                     </div>
                 @endif
             </div>
