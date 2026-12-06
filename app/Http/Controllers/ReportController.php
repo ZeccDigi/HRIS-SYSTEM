@@ -107,7 +107,6 @@ class ReportController extends Controller
                     $reportEmploymentStatus
                 ),
                 'employee_compliance' => $this->employeeComplianceReport($employees, Carbon::parse($to)->year),
-                'employee_loyalty_awards' => $this->employeeLoyaltyAwardsReport($employees, $reportYear),
                 'employee_retirement' => $this->employeeRetirementReport($employees, $reportDivision, $reportEmploymentStatus, $reportYear),
                 'employee_education' => $this->employeeEducationReport($employees, Carbon::parse($to)->year),
                 'employee_birthdays' => $this->employeeBirthdayReport($employees, $from, $to),
@@ -179,7 +178,6 @@ class ReportController extends Controller
         return [
             ['value' => 'hr_overview', 'label' => 'Overview', 'filters' => ['dateRange', 'division', 'employmentStatus']],
             ['value' => 'employee_compliance', 'label' => 'PDS & SALN Compliance', 'filters' => ['dateRange']],
-            ['value' => 'employee_loyalty_awards', 'label' => 'Loyalty Awards', 'filters' => ['year']],
             ['value' => 'employee_retirement', 'label' => 'Retirement Summary', 'filters' => ['year', 'division', 'employmentStatus']],
             ['value' => 'employee_education', 'label' => 'Education Qualifications', 'filters' => ['dateRange']],
             ['value' => 'employee_birthdays', 'label' => 'Birthday', 'filters' => ['dateRange']],
@@ -202,7 +200,7 @@ class ReportController extends Controller
         $subReports = collect($this->reportTypes())->keyBy('value');
 
         return collect([
-            ['value' => 'employee', 'label' => 'Employee Reports', 'reports' => ['hr_overview', 'employee_compliance', 'employee_loyalty_awards', 'employee_retirement', 'employee_education', 'employee_birthdays']],
+            ['value' => 'employee', 'label' => 'Employee Reports', 'reports' => ['hr_overview', 'employee_compliance', 'employee_retirement', 'employee_education', 'employee_birthdays']],
             ['value' => 'attendance', 'label' => 'Attendance Reports', 'reports' => ['attendance_summary', 'attendance_tardiness', 'attendance_awards']],
             ['value' => 'leave', 'label' => 'Leave Reports', 'reports' => ['leave_report', 'leave_monetization', 'leave_mandatory_missing', 'leave_balance']],
             ['value' => 'locator', 'label' => 'Locator Slip Reports', 'reports' => ['locator_frequency']],
@@ -326,48 +324,6 @@ class ReportController extends Controller
                     ['label' => 'Not Submitted', 'value' => $rows->where('cells.4', 'Not Submitted')->count(), 'color' => '#bfdbfe'],
                 ]),
                 $this->chart('Employees by Division', 'bar', $this->bars($employees->countBy(fn (Employee $employee) => $employee->division ?: 'Unassigned'))),
-            ]
-        );
-    }
-
-    private function employeeLoyaltyAwardsReport(Collection $employees, int $year): array
-    {
-        $asOf = Carbon::create($year, 12, 31)->endOfDay();
-        $withServiceDate = $employees->filter(fn (Employee $employee) => $employee->service_start_date);
-        $rows = $withServiceDate->map(function (Employee $employee) use ($asOf) {
-            $years = $employee->service_start_date->gt($asOf)
-                ? 0
-                : (int) floor($employee->service_start_date->diffInYears($asOf));
-            $milestone = $years >= 20 ? '20-Year Loyalty Award' : ($years >= 10 ? '10-Year Loyalty Award' : 'N/A');
-            $qualification = $years >= 10 ? 'Qualified' : 'Unqualified';
-
-            return $this->row([
-                $this->employeeName($employee),
-                $employee->division ?: 'N/A',
-                $employee->service_start_date->format('M d, Y'),
-                (string) $years,
-                $milestone,
-                $qualification,
-            ], $employee);
-        })->sortByDesc(fn ($row) => (int) $row['cells'][3])->values();
-
-        return $this->reportPayload(
-            "Loyalty Awards — {$year}",
-            [
-                $this->metric('10+ Years', $rows->filter(fn ($row) => (int) $row['cells'][3] >= 10)->count(), 'blue', 'calendar'),
-                $this->metric('20+ Years', $rows->filter(fn ($row) => (int) $row['cells'][3] >= 20)->count(), 'green', 'check'),
-                $this->metric('Qualified', $rows->where('cells.5', 'Qualified')->count(), 'green', 'check'),
-                $this->metric('Missing Start Date', $employees->count() - $withServiceDate->count(), 'amber', 'clock'),
-            ],
-            'Service Years by Employee',
-            $rows->map(fn ($row) => ['label' => $this->abbreviateLabel($row['cells'][0]), 'fullLabel' => $row['cells'][0], 'value' => (int) $row['cells'][3]])->all(),
-            ['Employee', 'Division', 'Service Start', 'Years in Service', 'Award Milestone', 'Qualification'],
-            $rows->all(),
-            $withServiceDate,
-            [
-                $this->chart('Years in Service', 'bar', $rows->map(fn ($row) => ['label' => $row['cells'][0], 'value' => (int) $row['cells'][3]])),
-                $this->chart('Loyalty Qualification', 'doughnut', $this->countCells($rows, 5)),
-                $this->chart('Loyalty Awards by Division', 'bar', $this->bars($rows->where('cells.5', 'Qualified')->countBy('division'))),
             ]
         );
     }

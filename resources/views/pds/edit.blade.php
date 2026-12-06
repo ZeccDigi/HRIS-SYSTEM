@@ -96,6 +96,17 @@
             cursor: default !important;
             accent-color: #3730a3 !important;
         }
+        .pds-line-page .pds-form-body input[type="radio"],
+        .pds-line-page .pds-form-body input[type="checkbox"] {
+            opacity: 0.65 !important;
+        }
+        .pds-line-page .pds-form-body label:has(input[type="radio"]),
+        .pds-line-page .pds-form-body label:has(input[type="radio"]) span,
+        .pds-line-page .pds-form-body label:has(input[type="checkbox"]),
+        .pds-line-page .pds-form-body label:has(input[type="checkbox"]) span {
+            color: #94a3b8 !important;
+            opacity: 0.85 !important;
+        }
         .pds-line-page .pds-form-body button,
         .pds-line-page .pds-form-body input[type="file"] {
             display: none !important;
@@ -576,7 +587,7 @@
                                 <div class="space-y-8">
                                     <!-- 16. Citizenship -->
                                     <div class="space-y-4 border-t border-slate-100 pt-5">
-                                        <x-input-label value="Citizenship" :required="true" class="text-[10px] font-black uppercase text-indigo-700 tracking-wider" />
+                                        <x-input-label value="Citizenship" :required="true" class="text-[10px] font-black uppercase text-gray-500 tracking-wider" />
                                         <div class="flex gap-6 items-center">
                                             <label class="inline-flex items-center">
                                                 <input type="radio" name="personal[citizenship]" value="Filipino" class="text-indigo-600 focus:ring-indigo-500" {{ (old('personal.citizenship', $employee->pdsPersonal?->citizenship) == 'Filipino') ? 'checked' : '' }}>
@@ -1193,7 +1204,7 @@
             @if(($isReadOnly ?? false) && $employee->pdsSectionReviews->contains('status', 'pending'))
                 <section data-pds-hr-review class="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm print:hidden">
                     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
-                        <div class="flex items-center gap-3"><h3 class="text-base font-bold text-slate-900">HR Review &amp; Decision</h3><span class="rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">To Review</span></div>
+                        <h3 class="text-base font-bold text-slate-900">HR Review</h3>
                         <form method="POST" action="{{ route('pds-reviews.approve-all', $employee) }}">
                             @csrf <input type="hidden" name="year" value="{{ $selectedYear }}">
                             <button type="submit" data-approval-question="Approve all pending PDS updates?" data-approval-label="Approve All" class="inline-flex items-center gap-2 rounded-lg bg-blue-900 px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-blue-800"><i class="fa-solid fa-check" aria-hidden="true"></i>Approve All</button>
@@ -1214,17 +1225,18 @@
                                     @csrf
                                     <input type="hidden" name="year" value="{{ $selectedYear }}"><input type="hidden" name="section_name" value="{{ $sectionName }}">
                                     <textarea hidden data-review-remarks name="remarks" maxlength="2000"></textarea>
-                                    <button type="submit" name="status" value="rejected" data-review-action="reject" class="rounded-lg border border-red-300 bg-white px-5 py-2.5 text-sm font-bold text-red-600 hover:bg-red-50">Reject</button>
+                                    <button type="submit" name="status" value="rejected" data-review-action="return" class="inline-flex items-center gap-2 rounded-lg border border-red-300 bg-white px-5 py-2.5 text-sm font-bold text-red-600 hover:bg-red-50"><i class="fa-solid fa-arrow-rotate-left" aria-hidden="true"></i>Return</button>
                                     <button type="submit" name="status" value="approved" data-review-action="approve" data-approval-question="Approve this PDS section?" data-approval-label="Approve" class="rounded-lg bg-blue-900 px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-800">Approve</button>
                                 </form>
-                            @else
-                                <p class="mt-3 text-xs text-slate-500">{{ $sectionReview ? 'Review completed.' : 'No updates awaiting review.' }}</p>
+                            @elseif($sectionReview)
+                                <p class="mt-3 text-xs text-slate-500">Review completed.</p>
                             @endif
                         </div>
                     @endforeach
                 </section>
             @endif
             <x-pds-hr-remarks :reviews="$employee->pdsSectionReviews" />
+            <x-document-remarks-history :histories="$pdsRemarkHistory ?? collect()" title="PDS Remarks History" />
         </div>
     </div>
 

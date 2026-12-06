@@ -70,7 +70,7 @@
                                     class="h-8 w-full rounded-xl border-slate-200 bg-white pl-9 pr-3 text-xs font-semibold text-slate-700 shadow-sm transition placeholder:text-slate-400 focus:border-[#0038a8] focus:ring-[#0038a8]"
                                 >
                             </div>
-                            <button type="button" @click="createLeaveTypeModalOpen = true" class="inline-flex h-8 items-center justify-center gap-1.5 rounded-lg bg-[#0038a8] px-3.5 text-[11px] font-black uppercase tracking-widest text-white hover:bg-[#002f8f]">
+                            <button type="button" @click="createLeaveTypeModalOpen = true" class="inline-flex h-8 shrink-0 whitespace-nowrap items-center justify-center gap-1.5 rounded-lg bg-[#0038a8] px-3.5 text-[11px] font-black uppercase tracking-widest text-white hover:bg-[#002f8f]">
                                 <span>+ {{ __('Add Leave Type') }}</span>
                             </button>
                         </div>
@@ -137,8 +137,8 @@
                             <h3 class="text-xs font-black uppercase tracking-[0.14em] text-slate-700">{{ $currentMeta['label'] ?? $tabs[$tab] }}</h3>
                         </div>
 
-                        <div class="space-y-2.5 p-3">
-                            <form method="POST" action="{{ route('utilities.options.store') }}" class="grid gap-3 md:grid-cols-3">
+                        <div class="space-y-4 p-4">
+                            <form method="POST" action="{{ route('utilities.options.store') }}" class="grid gap-3 border-b border-slate-100 pb-4 md:grid-cols-3">
                                 @csrf
                                 <input type="hidden" name="group_key" value="{{ $tab }}">
                                 <div>
@@ -169,6 +169,14 @@
                                                 </template>
                                             </div>
                                         </div>
+                                    </div>
+                                @endif
+                                @if($tab === 'ta_purposes')
+                                    <div class="flex items-end">
+                                        <label class="inline-flex h-8 items-center gap-2 rounded-lg border border-slate-200 px-3 text-xs font-semibold text-slate-700">
+                                            <input type="checkbox" name="requires_attachment" value="1" class="rounded border-slate-300 text-[#0038a8]">
+                                            Require supporting PDF
+                                        </label>
                                     </div>
                                 @endif
                                 <div class="flex items-end justify-end">
@@ -205,6 +213,12 @@
                                                 @endif
                                             @endif
                                             <div class="flex items-center gap-1.5 lg:ml-auto">
+                                                @if($tab === 'ta_purposes')
+                                                    <label class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-slate-600">
+                                                        <input type="checkbox" name="requires_attachment" value="1" class="rounded border-slate-300 text-[#0038a8]" {{ ($option->rules['requires_attachment'] ?? false) ? 'checked' : '' }}>
+                                                        Require PDF
+                                                    </label>
+                                                @endif
                                                 <label class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-slate-200 px-2.5 text-xs font-semibold text-slate-600">
                                                     <input type="checkbox" name="is_active" value="1" class="rounded border-slate-300 text-[#0038a8]" {{ $option->is_active ? 'checked' : '' }}>
                                                     Active

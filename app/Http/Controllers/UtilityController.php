@@ -153,6 +153,8 @@ class UtilityController extends Controller
             if (\Illuminate\Support\Facades\Schema::hasColumn('utility_options', 'rules')) {
                 $attributes['rules'] = $rules;
             }
+        } elseif ($validated['group_key'] === 'ta_purposes' && \Illuminate\Support\Facades\Schema::hasColumn('utility_options', 'rules')) {
+            $attributes['rules'] = ['requires_attachment' => $request->boolean('requires_attachment')];
         }
 
         UtilityOption::create($attributes);
@@ -191,6 +193,8 @@ class UtilityController extends Controller
                 'Updated '.$validated['label'].' (factor '.$rules['factor'].', '.($attributes['is_active'] ? 'active' : 'inactive').').',
                 $request->user()
             );
+        } elseif ($utilityOption->group_key === 'ta_purposes' && \Illuminate\Support\Facades\Schema::hasColumn('utility_options', 'rules')) {
+            $attributes['rules'] = ['requires_attachment' => $request->boolean('requires_attachment')];
         }
 
         $utilityOption->update($attributes);

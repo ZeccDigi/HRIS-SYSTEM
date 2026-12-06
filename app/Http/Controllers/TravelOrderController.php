@@ -6,15 +6,18 @@ use App\Listeners\AuditLogListener;
 use App\Models\Employee;
 use App\Models\TravelOrder;
 use App\Models\User;
+use App\Models\UtilityOption;
 use App\Notifications\TravelOrderNotification;
 use App\Services\TravelAuthorityPdfExporter;
 use App\Services\TravelAuthorityReportPdfExporter;
+use App\Support\UtilityOptionRegistry;
 use Carbon\Carbon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
@@ -80,21 +83,30 @@ class TravelOrderController extends Controller
         return view('travel-orders.index', compact('travelOrders', 'tab', 'search', 'status', 'month', 'year'));
     }
 
+    private function taPurposeOptions(?string $currentValue = null)
+    {
+        UtilityOptionRegistry::ensureDefaults();
+
+        return UtilityOption::listFor('ta_purposes', null, $currentValue);
+    }
+
     public function create(): View
     {
         $employees = Employee::where('id', '!=', auth()->user()->employee?->id)
             ->orderBy('lastname')
             ->get();
+        $taPurposeOptions = $this->taPurposeOptions();
 
-        return view('travel-orders.create', compact('employees'));
+        return view('travel-orders.create', compact('employees', 'taPurposeOptions'));
     }
 
     public function edit(Request $request, TravelOrder $travelOrder): View
     {
         abort_unless($travelOrder->canBeEditedBy($request->user()->employee), 403);
         $employees = Employee::where('id', '!=', $request->user()->employee->id)->orderBy('lastname')->get();
+        $taPurposeOptions = $this->taPurposeOptions($travelOrder->purpose_type ?? null);
 
-        return view('travel-orders.create', compact('travelOrder', 'employees'));
+        return view('travel-orders.create', compact('travelOrder', 'employees', 'taPurposeOptions'));
     }
 
     public function update(Request $request, TravelOrder $travelOrder): RedirectResponse|Response
@@ -117,11 +129,15 @@ class TravelOrderController extends Controller
             return redirect()->route('dashboard')->with('error', 'Unauthorized.');
         }
 
+        $taPurposeOptions = $this->taPurposeOptions($existing?->purpose_type ?? null);
+        $allowedPurposeValues = $taPurposeOptions->pluck('value')->all();
+
         $validated = $request->validate([
             'travel_type' => 'required|string|in:local,foreign',
             'travel_date_start' => 'required|date',
             'travel_date_end' => 'required|date|after_or_equal:travel_date_start',
             'places_of_travel' => 'required|string|max:500',
+            'purpose_type' => ['required', 'string', 'max:255', Rule::in($allowedPurposeValues)],
             'purpose' => 'required|string',
             'notes_remarks' => 'nullable|string|max:1000',
             'driver_name' => 'nullable|string|max:255',
@@ -143,12 +159,20 @@ class TravelOrderController extends Controller
 
         $this->validateTravelDates($validated['travel_date_start'], $validated['travel_date_end']);
 
+        $selectedPurposeOption = $taPurposeOptions->firstWhere('value', $validated['purpose_type']);
+        $requiresAttachment = (bool) data_get($selectedPurposeOption?->rules, 'requires_attachment', false);
+
         if ($existing) {
-            DB::transaction(function () use ($existing, $employee, $validated, $request) {
+            DB::transaction(function () use ($existing, $employee, $validated, $request, $requiresAttachment) {
                 $current = TravelOrder::query()->lockForUpdate()->findOrFail($existing->id);
                 abort_unless($current->canBeEditedBy($employee), 403);
                 $attachmentUpdates = $this->processTaAttachments($request, $current);
-                $current->update([
+                if ($requiresAttachment && count($attachmentUpdates['attachments'] ?? []) === 0) {
+                    throw ValidationException::withMessages([
+                        'attachments' => 'Supporting document (PDF) is required for the selected Travel Authority sub-type.',
+                    ]);
+                }
+                $updateData = [
                     'travel_type' => $validated['travel_type'] ?? null,
                     'travel_date_start' => $validated['travel_date_start'] ?? null,
                     'travel_date_end' => $validated['travel_date_end'] ?? null,
@@ -159,7 +183,11 @@ class TravelOrderController extends Controller
                     'vehicle_plate_no' => $validated['vehicle_plate_no'] ?? null,
                     'tar_deadline' => null,
                     ...$attachmentUpdates,
-                ]);
+                ];
+                if (Schema::hasColumn('travel_orders', 'purpose_type')) {
+                    $updateData['purpose_type'] = $validated['purpose_type'];
+                }
+                $current->update($updateData);
                 $current->companions()->sync($validated['companions'] ?? []);
             });
 
@@ -167,9 +195,14 @@ class TravelOrderController extends Controller
         }
 
         $attachmentUpdates = $this->processTaAttachments($request);
+        if ($requiresAttachment && count($attachmentUpdates['attachments'] ?? []) === 0) {
+            throw ValidationException::withMessages([
+                'attachments' => 'Supporting document (PDF) is required for the selected Travel Authority sub-type.',
+            ]);
+        }
 
         $travelOrder = DB::transaction(function () use ($employee, $validated, $attachmentUpdates) {
-            $travelOrder = $employee->travelOrders()->create([
+            $createData = [
                 'ta_number' => 'TA-TEMP-'.Str::uuid(),
                 'travel_type' => $validated['travel_type'],
                 'travel_date_start' => $validated['travel_date_start'],
@@ -189,7 +222,11 @@ class TravelOrderController extends Controller
                 'tar_status' => 'pending',
                 'chief_status' => 'pending',
                 'hrstaff_status' => 'pending',
-            ]);
+            ];
+            if (Schema::hasColumn('travel_orders', 'purpose_type')) {
+                $createData['purpose_type'] = $validated['purpose_type'];
+            }
+            $travelOrder = $employee->travelOrders()->create($createData);
 
             $travelOrder->forceFill([
                 'ta_number' => $this->generateTravelAuthorityNumber($travelOrder),

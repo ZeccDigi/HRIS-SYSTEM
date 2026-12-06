@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Listeners\AuditLogListener;
+use App\Models\DocumentRemarkHistory;
 use App\Models\Employee;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Validation\Rule;
 use App\Services\PdsSnapshotService;
 use Illuminate\Support\Facades\DB;
@@ -39,11 +41,12 @@ class PdsSectionReviewController extends Controller
         $year = $this->reviewYear($employee);
         if ($year !== (int) now()->year || $year !== (int) ($employee->pds_record_year ?? now()->year)) {
             app(PdsSnapshotService::class)->reviewHistorical($employee, $year, $validated['section_name'], $validated['status'], $validated['remarks'] ?? null);
+            $this->recordRemarkHistory($employee->id, $year, $validated['section_name'], $validated['status'], $validated['remarks'] ?? null);
             AuditLogListener::logActivity('Review PDS Section', 'Employees', "Reviewed {$year} {$validated['section_name']} for employee #{$employee->id}: {$validated['status']}.", auth()->user());
             return back()->with('success', "{$year} PDS section review saved.");
         }
 
-        DB::transaction(function () use ($employee, $validated) {
+        DB::transaction(function () use ($employee, $validated, $year) {
         $employee->newQuery()->whereKey($employee->id)->lockForUpdate()->firstOrFail();
         $review = $employee->pdsSectionReviews()->where('section_name', $validated['section_name'])->lockForUpdate()->first();
         abort_unless($review && $review->status === 'pending', 409, 'This section has no pending update to review.');
@@ -62,6 +65,7 @@ class PdsSectionReviewController extends Controller
         }
 
             $review->save();
+            $this->recordRemarkHistory($employee->id, $year, $validated['section_name'], $validated['status'], $validated['remarks'] ?? null);
             if ($validated['status'] === 'approved') {
                 app(PdsSnapshotService::class)->publishSections($employee, [$validated['section_name']]);
             }
@@ -168,5 +172,23 @@ class PdsSectionReviewController extends Controller
         abort_unless(app(PdsSnapshotService::class)->hasYear($employee, $year), 422);
         abort_if(app(PdsSnapshotService::class)->isArchivedForYear($employee, $year), 409, 'Restore this PDS year before reviewing it.');
         return $year;
+    }
+
+    private function recordRemarkHistory(int $employeeId, int $year, string $sectionName, string $status, ?string $remarks): void
+    {
+        $clean = trim((string) $remarks);
+        if ($clean === '' || ! Schema::hasTable('document_remark_histories')) {
+            return;
+        }
+
+        DocumentRemarkHistory::create([
+            'employee_id' => $employeeId,
+            'document_type' => 'pds',
+            'record_year' => $year,
+            'section_name' => $sectionName,
+            'action' => $status === 'rejected' ? 'returned' : $status,
+            'remarks' => $clean,
+            'reviewed_by_id' => auth()->id(),
+        ]);
     }
 }

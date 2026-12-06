@@ -196,17 +196,18 @@
                                     <i class="fa-solid fa-arrow-rotate-left mr-2"></i>
                                     {{ __('Return') }}
                                 </button>
+                            @else
+                                <button data-review-action="reject"
+                                    type="submit"
+                                    id="ctoRejectButton"
+                                    name="status"
+                                    value="rejected"
+                                    class="inline-flex min-w-44 items-center justify-center rounded-xl border border-red-300 bg-white px-6 py-3 text-xs font-black uppercase tracking-widest text-red-600 transition hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-300 focus:ring-offset-2"
+                                >
+                                    <i class="fa-solid fa-xmark mr-2"></i>
+                                    {{ __('Reject Request') }}
+                                </button>
                             @endif
-                            <button data-review-action="reject"
-                                type="submit"
-                                id="ctoRejectButton"
-                                name="status"
-                                value="rejected"
-                                class="inline-flex min-w-44 items-center justify-center rounded-xl border border-red-300 bg-white px-6 py-3 text-xs font-black uppercase tracking-widest text-red-600 transition hover:bg-red-50 focus:outline-none focus:ring-2 focus:ring-red-300 focus:ring-offset-2"
-                            >
-                                <i class="fa-solid fa-xmark mr-2"></i>
-                                {{ __('Reject Request') }}
-                            </button>
 
                             <button data-review-action="approve"
                                 type="submit"

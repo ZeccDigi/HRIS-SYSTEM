@@ -209,7 +209,15 @@ class PdsController extends Controller
         $cityZipCodes = $this->cityZipCodes();
 
         $pdsReviewChangedInputNames = $this->pdsReviewChangedInputNames($employee);
-        return view('pds.edit', compact('employee', 'utilityOptionSets', 'locationOptionSets', 'cityZipCodes', 'selectedYear', 'pdsYears', 'pdsReviewChangedInputNames', 'isPdsArchived'));
+        $pdsRemarkHistory = \Illuminate\Support\Facades\Schema::hasTable('document_remark_histories')
+            ? \App\Models\DocumentRemarkHistory::with('reviewer')
+                ->where('employee_id', $employee->id)
+                ->where('document_type', 'pds')
+                ->where('record_year', $selectedYear)
+                ->latest()
+                ->get()
+            : collect();
+        return view('pds.edit', compact('employee', 'utilityOptionSets', 'locationOptionSets', 'cityZipCodes', 'selectedYear', 'pdsYears', 'pdsReviewChangedInputNames', 'isPdsArchived', 'pdsRemarkHistory'));
     }
 
     public function showForHr(Employee $employee, PdsSnapshotService $snapshots): View
@@ -256,8 +264,16 @@ class PdsController extends Controller
         $isReadOnly = true;
         $pdsReviewUpdates = $this->pdsReviewUpdates($employee);
         $pdsReviewChangedInputNames = $this->pdsReviewChangedInputNames($employee);
+        $pdsRemarkHistory = \Illuminate\Support\Facades\Schema::hasTable('document_remark_histories')
+            ? \App\Models\DocumentRemarkHistory::with('reviewer')
+                ->where('employee_id', $employee->id)
+                ->where('document_type', 'pds')
+                ->where('record_year', $selectedYear)
+                ->latest()
+                ->get()
+            : collect();
 
-        return view('pds.edit', compact('employee', 'utilityOptionSets', 'locationOptionSets', 'cityZipCodes', 'isReadOnly', 'pdsReviewUpdates', 'pdsReviewChangedInputNames', 'selectedYear', 'pdsYears'));
+        return view('pds.edit', compact('employee', 'utilityOptionSets', 'locationOptionSets', 'cityZipCodes', 'isReadOnly', 'pdsReviewUpdates', 'pdsReviewChangedInputNames', 'selectedYear', 'pdsYears', 'pdsRemarkHistory'));
     }
 
     public function update(Request $request, PdsSnapshotService $snapshots): RedirectResponse

@@ -35,7 +35,9 @@ class LeaveCreditService
             }
 
             $previousEarned = (float) $credit->earned;
-            $earned = (float) ($type->days_per_year ?? $credit->balance ?? 0);
+            $earned = ($credit->wasRecentlyCreated || $previousEarned === 0.0)
+                ? (float) ($type->days_per_year ?? $credit->balance ?? 0)
+                : $previousEarned;
             $used = $this->approvedPaidUsageDays($employee, $type, $year);
 
             $credit->earned = $earned;

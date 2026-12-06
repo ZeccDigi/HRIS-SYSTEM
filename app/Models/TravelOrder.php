@@ -18,6 +18,7 @@ class TravelOrder extends Model
         'travel_date_start',
         'travel_date_end',
         'places_of_travel',
+        'purpose_type',
         'purpose',
         'requesting_office',
         'notes_remarks',

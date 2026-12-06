@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Listeners\AuditLogListener;
 use App\Http\Requests\StoreSalnRequest;
+use App\Models\DocumentRemarkHistory;
 use App\Models\Saln;
 use App\Models\User;
 use App\Models\UtilityOption;
@@ -179,7 +180,16 @@ class SalnController extends Controller
             $canExportSaln = $saln->approved_data !== null || $saln->review_status === 'approved';
         }
 
-        return view('saln.show', compact('saln', 'canExportSaln', 'canReviewSaln', 'backUrl'));
+        $salnRemarkHistory = \Illuminate\Support\Facades\Schema::hasTable('document_remark_histories')
+            ? DocumentRemarkHistory::with('reviewer')
+                ->where('employee_id', $saln->employee_id)
+                ->where('document_type', 'saln')
+                ->where('record_year', (int) ($saln->as_of_date?->format('Y') ?? now()->year))
+                ->latest()
+                ->get()
+            : collect();
+
+        return view('saln.show', compact('saln', 'canExportSaln', 'canReviewSaln', 'backUrl', 'salnRemarkHistory'));
     }
 
     public function review(Request $request, Saln $saln): RedirectResponse
@@ -206,6 +216,18 @@ class SalnController extends Controller
             'reviewed_by_id' => Auth::id(),
             'reviewed_at' => now(),
         ]);
+        $cleanRemark = trim((string) ($validated['review_remarks'] ?? ''));
+        if ($cleanRemark !== '' && \Illuminate\Support\Facades\Schema::hasTable('document_remark_histories')) {
+            DocumentRemarkHistory::create([
+                'employee_id' => $saln->employee_id,
+                'document_type' => 'saln',
+                'record_year' => (int) ($saln->as_of_date?->format('Y') ?? now()->year),
+                'section_name' => null,
+                'action' => $validated['review_status'],
+                'remarks' => $cleanRemark,
+                'reviewed_by_id' => Auth::id(),
+            ]);
+        }
         });
 
         $employeeName = trim(($saln->employee?->firstname ?? '') . ' ' . ($saln->employee?->lastname ?? '')) ?: 'Employee';

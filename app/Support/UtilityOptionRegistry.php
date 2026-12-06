@@ -13,6 +13,7 @@ class UtilityOptionRegistry
         return [
             'leave-types' => 'Leave Types',
             'monetization' => 'Monetization',
+            'ta_purposes' => 'TA Sub-Types',
             'divisions' => 'Divisions',
             'name_extensions' => 'Name Extension',
             'civil_statuses' => 'Civil Status',
@@ -42,6 +43,7 @@ class UtilityOptionRegistry
     {
         return [
             'monetization_bases' => ['label' => 'Monetization'],
+            'ta_purposes' => ['label' => 'TA Sub-Types'],
             'divisions' => ['label' => 'Divisions'],
             'name_extensions' => ['label' => 'Name Extension'],
             'civil_statuses' => ['label' => 'Civil Status'],
@@ -81,6 +83,7 @@ class UtilityOptionRegistry
                         'parent_group' => $option['parent_group'] ?? null,
                         'sort_order' => $option['sort_order'] ?? ($index + 1),
                         'is_active' => true,
+                        'rules' => $option['rules'] ?? null,
                     ]
                 );
             }
@@ -194,7 +197,14 @@ class UtilityOptionRegistry
         return [
             'monetization_bases' => [
                 ['label' => 'Regular Vacation Leave monetization', 'value' => 'regular'],
-                ['label' => 'Exceptional VL / SL monetization', 'value' => 'exceptional'],
+                ['label' => 'Special VL / SL monetization', 'value' => 'exceptional'],
+            ],
+            'ta_purposes' => [
+                ['label' => 'Official Business / Meeting', 'value' => 'Official Business / Meeting', 'rules' => ['requires_attachment' => false]],
+                ['label' => 'Seminar / Training / Workshop', 'value' => 'Seminar / Training / Workshop', 'rules' => ['requires_attachment' => true]],
+                ['label' => 'Conference / Convention', 'value' => 'Conference / Convention', 'rules' => ['requires_attachment' => true]],
+                ['label' => 'Field Work / Inspection / Monitoring', 'value' => 'Field Work / Inspection / Monitoring', 'rules' => ['requires_attachment' => false]],
+                ['label' => 'Other', 'value' => 'Other', 'rules' => ['requires_attachment' => false]],
             ],
             'divisions' => $build([
                 'Welfare and Reintegration Services Division',

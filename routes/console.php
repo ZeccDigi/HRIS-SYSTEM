@@ -28,3 +28,12 @@ Artisan::command('retirements:process-archive', function (\App\Services\Retireme
 Schedule::command('retirements:process-archive')
     ->hourly()
     ->withoutOverlapping();
+
+Artisan::command('applications:expire-overdue', function (\App\Services\ApplicationExpirationService $service) {
+    $count = $service->expireOverdue(true);
+    $this->info("Expired {$count} overdue application(s).");
+})->purpose('Mark overdue pending/returned Leave, CTO, Travel Authority, and Locator Slip requests as expired');
+
+Schedule::command('applications:expire-overdue')
+    ->hourly()
+    ->withoutOverlapping();

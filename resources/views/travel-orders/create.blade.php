@@ -68,7 +68,7 @@
                         'name' => trim($emp->lastname . ', ' . $emp->firstname . ' ' . $emp->middlename),
                         'position' => $emp->position,
                         'division' => $emp->division,
-                    ])->values()), @js(collect(old('companions', isset($travelOrder) ? $travelOrder->companions->modelKeys() : []))->map(fn ($id) => (int) $id)->values()), '{{ old('travel_date_start', ($travelOrder ?? null)?->travel_date_start?->toDateString()) }}', '{{ old('travel_date_end', ($travelOrder ?? null)?->travel_date_end?->toDateString()) }}', '{{ now()->toDateString() }}')"
+                    ])->values()), @js(collect(old('companions', isset($travelOrder) ? $travelOrder->companions->modelKeys() : []))->map(fn ($id) => (int) $id)->values()), '{{ old('travel_date_start', ($travelOrder ?? null)?->travel_date_start?->toDateString()) }}', '{{ old('travel_date_end', ($travelOrder ?? null)?->travel_date_end?->toDateString()) }}', '{{ now()->toDateString() }}', @js(old('purpose_type', ($travelOrder ?? null)?->purpose_type ?? '')), @js(($taPurposeOptions ?? collect())->mapWithKeys(fn ($o) => [$o->value => (bool) data_get($o->rules, 'requires_attachment', false)])->all()))"
                     x-init="init()"
                 >
                     @csrf
@@ -83,6 +83,20 @@
                             <option value="foreign" {{ old('travel_type', ($travelOrder ?? null)?->travel_type) === 'foreign' ? 'selected' : '' }}>Foreign</option>
                         </select>
                         @error('travel_type') <span class="text-red-500 text-xs mt-1">{{ $message }}</span> @enderror
+                    </div>
+
+                    {{-- Travel Authority Sub-Type --}}
+                    <div>
+                        <label for="purpose_type" class="block text-sm font-bold text-gray-700 mb-1">{{ __('Travel Authority Sub-Type') }} <span class="text-red-500">*</span></label>
+                        <select id="purpose_type" name="purpose_type" x-model="purposeType" class="mt-1 block w-full rounded-xl border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 text-sm" required>
+                            <option value="">-- Select Sub-Type --</option>
+                            @foreach($taPurposeOptions ?? [] as $purposeOption)
+                                <option value="{{ $purposeOption->value }}" @selected(old('purpose_type', ($travelOrder ?? null)?->purpose_type) === $purposeOption->value)>
+                                    {{ $purposeOption->label }}
+                                </option>
+                            @endforeach
+                        </select>
+                        @error('purpose_type') <span class="text-red-500 text-xs mt-1">{{ $message }}</span> @enderror
                     </div>
 
                     {{-- Travel Dates --}}
@@ -255,7 +269,7 @@
                     }" class="space-y-2">
                         <label for="ta_attachments" class="block text-sm font-bold text-gray-700 mb-1">
                             {{ __('Attach Files') }}
-                            <span class="text-gray-400 font-normal text-xs">- Optional</span>
+                            <span x-show="attachmentRequired" x-cloak class="text-red-500">*</span>
                         </label>
 
                         <template x-for="path in removed" :key="path">
@@ -363,7 +377,7 @@
     </div>
 
     <script>
-        function travelOrderForm(employees, selectedCompanions, oldStart, oldEnd, minDate) {
+        function travelOrderForm(employees, selectedCompanions, oldStart, oldEnd, minDate, oldPurposeType = '', purposeRules = {}) {
             return {
                 employees,
                 selectedCompanions,
@@ -372,6 +386,11 @@
                 travelDateStart: oldStart || '',
                 travelDateEnd: oldEnd || '',
                 minDate,
+                purposeType: oldPurposeType || '',
+                purposeRules: purposeRules || {},
+                get attachmentRequired() {
+                    return !!(this.purposeType && this.purposeRules[this.purposeType]);
+                },
                 activePicker: null,
                 currentMonth: null,
                 init() {

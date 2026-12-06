@@ -33,12 +33,63 @@
             if (Number(r.min_percent) > 0) parts.push(`at least ${r.min_percent}% of combined VL + SL`);
             if (r.requires_attachment) parts.push('supporting letter PDF required');
             return parts.join(' · ') + '.';
+        },
+        get activeOptionMeta() {
+            return this.monetizationOptionsMap[this.monetizationBasis] || this.info?.monetization?.[this.monetizationBasis] || {};
+        },
+        get monetizationDaysWarning() {
+            if (!this.monetization || this.monetizationDays === '' || this.monetizationDays === null) return '';
+            const days = Number(this.monetizationDays);
+            const balance = Number(this.info?.monetization?.balance ?? this.info?.balance ?? 0);
+            const r = this.activeRule || {};
+            const minBalance = Number(r.min_balance || 0);
+            const minDays = Number(r.min_days || 0);
+            const minRetained = Number(r.min_retained || 0);
+            const maxAnnual = Number(r.max_annual || 0);
+            const minPercent = Number(r.min_percent || 0);
+            const annualUsed = Number(this.activeOptionMeta?.annual_used || 0);
+            const combinedVlSl = Number(this.info?.monetization?.combined_vl_sl ?? balance);
+
+            if (!Number.isFinite(days) || days <= 0) {
+                return 'Enter a valid number of days greater than 0.';
+            }
+            if (days > balance + 0.0001) {
+                return `The requested days exceed your available credits (${balance.toFixed(3)}).`;
+            }
+            if (minBalance > 0 && balance < minBalance) {
+                return `This monetization option requires at least ${minBalance} available credits.`;
+            }
+            if (minDays > 0 && days < minDays) {
+                return `This monetization option requires at least ${minDays} days requested.`;
+            }
+            if (minRetained > 0 && (balance - days) < minRetained) {
+                const maxAllowed = Math.max(0, balance - minRetained);
+                return `At least ${minRetained} credits must be retained after monetization (max ${maxAllowed.toFixed(3)} days).`;
+            }
+            if (maxAnnual > 0 && (annualUsed + days) > maxAnnual) {
+                const remainingAnnual = Math.max(0, maxAnnual - annualUsed);
+                return `Exceeds the ${maxAnnual}-day annual limit (remaining: ${remainingAnnual.toFixed(3)} days).`;
+            }
+            if (minPercent > 0 && combinedVlSl > 0) {
+                const minPercentDays = combinedVlSl * (minPercent / 100);
+                if (days + 0.0001 < minPercentDays) {
+                    return `Must cover at least ${minPercent}% of combined VL + SL credits (min ${minPercentDays.toFixed(3)} days).`;
+                }
+            }
+            return '';
         }
     }"
     class="mt-4 space-y-4 rounded-xl border border-blue-100 bg-blue-50/60 p-4"
 >
     <legend class="px-1 text-sm font-bold text-blue-900">Monetization of Leave Credits</legend>
-    <p class="text-sm text-slate-700">Current credits: <strong x-text="Number(info?.monetization?.balance ?? info?.balance ?? 0).toFixed(3) + ' days'"></strong></p>
+    <p class="text-sm text-slate-700">
+        Available for monetization:
+        <strong x-text="Number(info?.monetization?.balance ?? info?.balance ?? 0).toFixed(3) + ' days'"></strong>
+        <span x-show="Number(info?.balance ?? 0) > Number(info?.monetization?.balance ?? info?.balance ?? 0) + 0.0001"
+              x-cloak
+              class="text-xs text-slate-500"
+              x-text="`(${Number(info?.balance ?? 0).toFixed(3)} balance − ${(Number(info?.balance ?? 0) - Number(info?.monetization?.balance ?? 0)).toFixed(3)} pending)`"></span>
+    </p>
     <div>
         <label class="mb-1 block text-sm font-semibold" for="monetization_basis">Monetization basis</label>
         <select id="monetization_basis" name="monetization_basis" x-model="monetizationBasis" class="w-full rounded-lg border-slate-300 text-sm">
@@ -55,7 +106,10 @@
     <div class="grid gap-4 sm:grid-cols-2">
         <div>
             <label class="mb-1 block text-sm font-semibold" for="monetization_days">Days to monetize</label>
-            <input id="monetization_days" name="monetization_days" type="number" min="0.001" step="0.001" x-model="monetizationDays" :required="monetization" class="w-full rounded-lg border-slate-300 text-sm">
+            <input id="monetization_days" name="monetization_days" type="number" min="0.001" step="0.001" x-model="monetizationDays" :required="monetization"
+                   :class="monetizationDaysWarning ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : 'border-slate-300'"
+                   class="w-full rounded-lg text-sm">
+            <p x-show="monetizationDaysWarning" x-text="monetizationDaysWarning" role="alert" class="mt-1 text-xs font-semibold text-red-600"></p>
             <x-input-error :messages="$errors->get('monetization_days')" />
         </div>
         <div>

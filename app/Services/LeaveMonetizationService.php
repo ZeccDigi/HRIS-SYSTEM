@@ -60,7 +60,7 @@ class LeaveMonetizationService
         $defaults = [
             'factor' => self::FACTOR,
             'regular_label' => 'Regular Vacation Leave monetization',
-            'exceptional_label' => 'Exceptional VL / SL monetization',
+            'exceptional_label' => 'Special VL / SL monetization',
             'regular_min_balance' => 15.0,
             'regular_min_days' => 10.0,
             'regular_min_retained' => 5.0,
@@ -190,7 +190,16 @@ class LeaveMonetizationService
             $basisKeys = ['regular', 'exceptional'];
         }
 
-        $result = ['balance' => $balance, 'options' => []];
+        $allCredits = $employee->leaveCredits()->with('leaveType')->where('year', $year)->get();
+        $vlTotal = (float) ($allCredits->first(fn ($row) => strtolower($row->leaveType?->name ?? '') === 'vacation leave')?->balance ?? 0);
+        $slTotal = (float) ($allCredits->first(fn ($row) => strtolower($row->leaveType?->name ?? '') === 'sick leave')?->balance ?? 0);
+
+        $result = [
+            'balance' => $balance,
+            'vl_balance' => $vlTotal,
+            'combined_vl_sl' => round($vlTotal + $slTotal, 3),
+            'options' => [],
+        ];
 
         foreach ($basisKeys as $basis) {
             $rules = $this->rulesForBasis($basis);
@@ -210,9 +219,9 @@ class LeaveMonetizationService
 
             try {
                 $this->validateCredits($employee, $type, ['monetization_basis' => $basis, 'monetization_days' => $maximum], $year, $exceptId);
-                $status = ['enabled' => true, 'reason' => '', 'rules' => $rules];
+                $status = ['enabled' => true, 'reason' => '', 'rules' => $rules, 'annual_used' => $annual, 'max_days' => round($maximum, 3)];
             } catch (ValidationException $exception) {
-                $status = ['enabled' => false, 'reason' => collect($exception->errors())->flatten()->first(), 'rules' => $rules];
+                $status = ['enabled' => false, 'reason' => collect($exception->errors())->flatten()->first(), 'rules' => $rules, 'annual_used' => $annual, 'max_days' => round($maximum, 3)];
             }
 
             $result['options'][$basis] = $status;

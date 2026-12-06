@@ -74,6 +74,16 @@ class CoreTimeRequestController extends Controller
     {
         $status = $request->query('status', 'pending');
         $status = in_array($status, ['pending', 'all'], true) ? $status : 'pending';
+        $filterStatus = (string) $request->query('filter_status', '');
+        if (! in_array($filterStatus, ['pending', 'approved', 'rejected'], true)) {
+            $filterStatus = '';
+        }
+        $month = (string) $request->query('month', '');
+        $monthInt = ctype_digit($month) ? (int) $month : 0;
+        if ($monthInt < 1 || $monthInt > 12) {
+            $month = '';
+            $monthInt = 0;
+        }
         $search = trim((string) $request->query('search', ''));
         $year = $request->integer('year', now('Asia/Manila')->year);
         abort_unless($year >= 1900 && $year <= 9999, 422);
@@ -82,14 +92,15 @@ class CoreTimeRequestController extends Controller
         $yearOptions = range(max(now('Asia/Manila')->year, $year), $firstYear);
         $perPage = (int) $request->query('per_page', 5);
         $perPage = in_array($perPage, [5, 10, 20, 50], true) ? $perPage : 5;
-        $requests = CoreTimeRequest::with('employee', 'reviewer')
+        $requests = CoreTimeRequest::with('employee', 'reviewer', 'schedule')
             ->whereYear('created_at', $year)
-            ->when($status !== 'all', fn ($query) => $query->where('status', $status))
+            ->when($filterStatus !== '', fn ($query) => $query->where('status', $filterStatus), fn ($query) => $query->when($status !== 'all', fn ($q) => $q->where('status', $status)))
+            ->when($monthInt > 0, fn ($query) => $query->whereMonth('created_at', $monthInt))
             ->when($search !== '', fn ($query) => $query->whereHas('employee', fn ($employees) =>
                 $employees->where(fn ($names) => $names->where('firstname', 'like', '%'.$search.'%')
                     ->orWhere('lastname', 'like', '%'.$search.'%')->orWhere('division', 'like', '%'.$search.'%'))))
             ->latest()->paginate($perPage)->withQueryString();
-        return view('core-time.manage', compact('requests', 'status', 'search', 'year', 'yearOptions', 'perPage'));
+        return view('core-time.manage', compact('requests', 'status', 'filterStatus', 'month', 'search', 'year', 'yearOptions', 'perPage'));
     }
 
     public function manageShow(CoreTimeRequest $coreTimeRequest)
@@ -112,6 +123,9 @@ class CoreTimeRequestController extends Controller
         $service->review($coreTimeRequest, $request->user(), $data['status'], $data['remarks'] ?? null);
         if ($request->boolean('from_employee')) {
             return redirect()->route('employees.show', ['employee' => $coreTimeRequest->employee_id, 'tab' => 'core-time', 'core_time_request' => $coreTimeRequest->id])->with('success', 'Core-time request '.$data['status'].'.');
+        }
+        if ($request->boolean('from_manage')) {
+            return redirect()->route('hr.core-time.index', ['status' => $request->input('return_status', 'pending')])->with('success', 'Core-time request '.$data['status'].'.');
         }
         return redirect()->route('hr.core-time.show', $coreTimeRequest)->with('success', 'Core-time request '.$data['status'].'.');
     }

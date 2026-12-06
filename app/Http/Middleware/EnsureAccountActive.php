@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\Employee;
+use App\Services\ApplicationExpirationService;
 use App\Services\RetirementLifecycleService;
 use Closure;
 use Illuminate\Http\RedirectResponse;
@@ -32,6 +33,10 @@ class EnsureAccountActive
         }
 
         if (! $user || $user->account_status !== 'disabled') {
+            if ($user) {
+                app(ApplicationExpirationService::class)->expireOverdue();
+            }
+
             return $next($request);
         }
 

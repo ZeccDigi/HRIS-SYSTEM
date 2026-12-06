@@ -145,6 +145,7 @@
                                     'pending' => 'border-orange-100 bg-orange-50 text-orange-700',
                                     'approved' => 'border-green-100 bg-green-50 text-green-700',
                                     'rejected' => 'border-red-100 bg-red-50 text-red-700',
+                                    'expired' => 'border-slate-200 bg-slate-100 text-slate-600',
                                 ];
                             @endphp
 

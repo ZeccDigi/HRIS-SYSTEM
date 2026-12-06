@@ -230,12 +230,13 @@
 
                                 <div x-show="supportsMonetization" class="mt-4 border-t border-indigo-100 pt-3">
                                     <p class="text-xs font-semibold text-gray-600">{{ __('Other Purpose') }}</p>
-                                    <label class="mt-2 flex items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2.5 text-sm font-semibold">
-                                        <input type="checkbox" name="monetization_requested" value="1" x-model="monetization" @change="syncMonetizationBasis()" :disabled="!canMonetize">
+                                    <label class="mt-2 flex items-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-semibold transition"
+                                           :class="!canMonetize ? 'cursor-not-allowed border-gray-200 bg-slate-100 text-slate-400 opacity-60 pointer-events-none select-none' : 'cursor-pointer border-gray-200 bg-white text-slate-700 hover:bg-slate-50'">
+                                        <input type="checkbox" name="monetization_requested" value="1" x-model="monetization" @change="syncMonetizationBasis()" :disabled="!canMonetize"
+                                               :class="!canMonetize ? 'cursor-not-allowed border-slate-300 bg-slate-200 text-slate-400' : 'cursor-pointer'">
                                         {{ __('Monetization of Leave Credits') }}
                                     </label>
                                     <x-input-error class="mt-2" :messages="$errors->get('monetization_requested')" />
-                                    <p x-show="!canMonetize" x-text="monetizationUnavailableReason" class="mt-2 text-xs text-slate-500" role="status"></p>
                                     @include('leaves._monetization-fields')
                                 </div>
 

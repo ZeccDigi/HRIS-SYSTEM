@@ -123,6 +123,7 @@
                             <option value="approved">{{ __('Approved') }}</option>
                             <option value="rejected">{{ __('Rejected') }}</option>
                             <option value="cancelled">{{ __('Cancelled') }}</option>
+                            <option value="expired">{{ __('Expired') }}</option>
                         </select>
 
                         <select x-model="month" @change="applyFilters()" class="block h-9 w-40 shrink-0 rounded-lg border-gray-300 text-sm shadow-sm focus:border-indigo-500 focus:ring-indigo-500">
@@ -141,11 +142,12 @@
                 <div class="w-full">
                     <table class="w-full table-fixed border-collapse text-left">
                         <colgroup>
-                            <col class="w-[15%]">
+                            <col class="w-[13%]">
+                            <col class="w-[14%]">
                             <col class="w-[15%]">
                             <col class="w-[16%]">
-                            <col class="w-[18%]">
-                            <col class="w-[26%]">
+                            <col class="w-[20%]">
+                            <col class="w-[12%]">
                             <col class="w-[10%]">
                         </colgroup>
                         <thead class="bg-slate-50">
@@ -155,6 +157,7 @@
                                 <th scope="col" class="px-2 py-3 text-center text-[10px] font-black uppercase leading-4 tracking-wider text-gray-500">{{ __('Human Resource') }}</th>
                                 <th scope="col" class="px-2 py-3 text-center text-[10px] font-black uppercase leading-4 tracking-wider text-gray-500">{{ __('Chief') }}</th>
                                 <th scope="col" class="px-2 py-3 text-center text-[10px] font-black uppercase leading-4 tracking-wider text-gray-500">{{ __('Regional Director') }}</th>
+                                <th scope="col" class="px-2 py-3 text-center text-[10px] font-black uppercase leading-4 tracking-wider text-gray-500">{{ __('Status') }}</th>
                                 <th scope="col" class="px-2 py-3 text-center text-[10px] font-black uppercase leading-4 tracking-wider text-gray-500">{{ __('Actions') }}</th>
                             </tr>
                         </thead>
@@ -162,11 +165,12 @@
                             @forelse($ctoRequests as $request)
                                 @php
                                     $searchText = Str::lower($request->type_label . ' ' . $request->purpose . ' ' . $request->status . ' ' . $request->date_start->format('M d, Y'));
-                                    $statusClass = match($request->status) {
-                                        'approved' => 'bg-[#00c950] text-white',
-                                        'rejected' => 'bg-red-50 text-white',
+                                    $statusClass = match(strtolower((string) $request->status)) {
+                                        'approved' => 'border border-green-100 bg-green-50 text-green-700',
+                                        'rejected' => 'border border-red-100 bg-red-50 text-red-700',
                                         'pending' => 'border border-orange-100 bg-orange-50 text-orange-700',
-                                        default => 'bg-gray-400 text-white',
+                                        'expired' => 'border border-slate-200 bg-slate-100 text-slate-600',
+                                        default => 'border border-gray-200 bg-gray-100 text-gray-600',
                                     };
                                     $approvalDotClass = fn (string $status) => match (strtolower($status)) {
                                         'approved' => 'bg-green-500',
@@ -215,6 +219,11 @@
                                         </div>
                                     </td>
                                     <td class="px-2 py-3 text-center whitespace-nowrap">
+                                        <span class="inline-flex items-center rounded-full px-2.5 py-0.5 text-[11px] font-bold capitalize {{ $statusClass }}">
+                                            {{ $request->status }}
+                                        </span>
+                                    </td>
+                                    <td class="px-2 py-3 text-center whitespace-nowrap">
                                         <a href="{{ route('my-cto.show', $request) }}" class="inline-flex h-9 w-9 items-center justify-center rounded-lg text-indigo-700 transition-colors hover:bg-indigo-50 hover:text-indigo-900" title="{{ __('View details') }}" aria-label="{{ __('View details') }}">
                                             <i class="fa-solid fa-eye"></i>
                                         </a>
@@ -222,14 +231,14 @@
                                 </tr>
                             @empty
                                 <tr>
-                                    <td colspan="6" class="py-8 text-center text-gray-500">
+                                    <td colspan="7" class="py-8 text-center text-gray-500">
                                         {{ __('No compensatory time-off records found.') }}
                                     </td>
                                 </tr>
                             @endforelse
                             @if($ctoRequests->count() > 0)
                                 <tr x-show="noResults" style="display: none;">
-                                    <td colspan="6" class="py-8 text-center text-gray-500">
+                                    <td colspan="7" class="py-8 text-center text-gray-500">
                                         {{ __('No CTO requests match your search or filter.') }}
                                     </td>
                                 </tr>

@@ -96,6 +96,7 @@
             @if($reviewStatus === 'returned')
                 <x-approver-remarks :reviews="[['label' => 'HR Staff', 'comment' => $saln->review_remarks]]" />
             @endif
+            <x-document-remarks-history :histories="$salnRemarkHistory ?? collect()" title="SALN Remarks History" />
         </div>
     </div>
     <script>
