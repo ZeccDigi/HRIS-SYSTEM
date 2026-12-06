@@ -1330,6 +1330,10 @@
         .pds-line-page .pds-form-body select {
             appearance: none !important;
             -webkit-appearance: none !important;
+            background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' fill='none' viewBox='0 0 20 20'%3e%3cpath stroke='%2364748b' stroke-linecap='round' stroke-linejoin='round' stroke-width='1.5' d='M6 8l4 4 4-4'/%3e%3c/svg%3e") !important;
+            background-position: right 0.5rem center !important;
+            background-repeat: no-repeat !important;
+            background-size: 1.125rem 1.125rem !important;
             padding-right: 2rem !important;
             cursor: pointer;
         }
