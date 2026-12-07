@@ -23,7 +23,7 @@ class PdsSubmissionService
         'gov_id' => ['id_type','id_no','date_place_issuance'],
     ];
     public const SECTIONS = ['personal'=>'Personal Information','family'=>'Family Background','children'=>'Family Background','education'=>'Educational Background','eligibility'=>'Civil Service Eligibility','work_experience'=>'Work Experience','voluntary'=>'Voluntary Work','training'=>'Training','others'=>'Other Information','references'=>'References','questionnaire'=>'References','gov_id'=>'References'];
-    public const OPTIONAL_LISTS = ['children','eligibility','work_experience','voluntary','training','others'];
+    public const OPTIONAL_LISTS = ['children','eligibility','work_experience','voluntary','training','others','references'];
     public const QUESTIONS = ['q34_a','q34_b','q35_a','q35_b','q36','q37','q38_a','q38_b','q39','q40_a','q40_b','q40_c'];
     public const ESSENTIAL = ['personal.surname','personal.firstname','personal.date_of_birth','personal.place_of_birth','personal.sex','personal.civil_status','personal.height_m','personal.weight_kg','personal.blood_type','personal.citizenship','personal.res_region','personal.res_province','personal.res_city','personal.res_barangay','personal.res_zip_code','personal.perm_region','personal.perm_province','personal.perm_city','personal.perm_barangay','personal.perm_zip_code','personal.mobile_no','personal.email_address','gov_id.id_type','gov_id.id_no','gov_id.date_place_issuance'];
 
@@ -53,10 +53,16 @@ class PdsSubmissionService
             if (!$hasRecord && !$hasUpload) $na[] = $group;
         }
         $na = array_values(array_filter($na, fn ($key) => !str_contains($key, '.') || !in_array(explode('.', $key)[0], $na, true)));
+        $essential = self::ESSENTIAL;
+        if (strtolower(trim((string) $request->input('personal.civil_status'))) === 'married') {
+            $essential[] = 'family.spouse_surname';
+            $essential[] = 'family.spouse_firstname';
+        }
+
         $allowed = self::OPTIONAL_LISTS;
         foreach (self::FIELDS as $prefix=>$fields) {
             if (in_array($prefix, ['personal','family','gov_id'], true)) {
-                foreach ($fields as $field) if (!in_array("$prefix.$field", self::ESSENTIAL, true)) $allowed[] = "$prefix.$field";
+                foreach ($fields as $field) if (!in_array("$prefix.$field", $essential, true)) $allowed[] = "$prefix.$field";
             } else {
                 foreach (array_keys($request->input($prefix, [])) as $index) foreach ($fields as $field) {
                     if (in_array($prefix, ['references','children'], true) || in_array($field, ['level','school_name','title','position_title','company','organization_name','type','description','is_gov_service'], true)) continue;
@@ -75,7 +81,7 @@ class PdsSubmissionService
             if (blank($value) || (!$allowNa && in_array(strtoupper(trim((string)$value)), ['NA','N/A'], true))) $errors[$key] = "$label is required. Complete it".($allowNa ? ' or mark N/A.' : '.');
         };
         foreach (['personal','family','gov_id'] as $prefix) foreach (self::FIELDS[$prefix] as $field) {
-            $require("$prefix.$field", self::SECTIONS[$prefix].': '.str_replace('_',' ',$field), !in_array("$prefix.$field", self::ESSENTIAL, true));
+            $require("$prefix.$field", self::SECTIONS[$prefix].': '.str_replace('_',' ',$field), !in_array("$prefix.$field", $essential, true));
         }
         foreach (['children','education','eligibility','work_experience','voluntary','training','others','references'] as $prefix) {
             if (in_array($prefix, $na, true)) { $request->merge([$prefix=>[]]); continue; }
