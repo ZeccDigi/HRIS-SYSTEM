@@ -20,7 +20,9 @@ class EmployeeImportSheetReader
         'firstname' => 'First Name', 'lastname' => 'Last Name', 'middlename' => 'Middle Name',
         'contact_number' => 'Contact Number', 'notification_email' => 'Personal Email',
         'division' => 'Division', 'position' => 'Position', 'employment_status' => 'Employment Status',
-        'service_start_date' => 'Service Start Date', 'hris_username' => 'HRIS Username', 'rfid_number' => 'RFID Number',
+        'service_start_date' => 'Service Start Date', 'rfid_number' => 'RFID Number',
+        'salary_grade' => 'Salary Grade', 'salary_step' => 'Step', 'salary_schedule_year' => 'Salary Year', 'monthly_salary' => 'Salary (₱)',
+        'hris_username' => 'HRIS Username',
     ];
 
     public function read(string $path, string $extension): array
@@ -183,6 +185,10 @@ class EmployeeImportSheetReader
             'service_start_date' => ['servicestartdate', 'datehired', 'hiredate', 'startdate', 'dateofappointment'],
             'hris_username' => ['hrisusername', 'username'],
             'rfid_number' => ['rfidnumber', 'rfid', 'cardnumber', 'cardno'],
+            'salary_grade' => ['salarygrade', 'sg', 'grade'],
+            'salary_step' => ['salarystep', 'step', 'stepincrement'],
+            'salary_schedule_year' => ['salaryscheduleyear', 'salaryyear', 'scheduleyear'],
+            'monthly_salary' => ['monthlysalary', 'salary', 'basicsalary', 'salaryphp'],
         ];
         foreach ($aliases as $field => $names) {
             if (in_array($key, $names, true)) {

@@ -107,11 +107,26 @@
                     token: @js($token),
                     dateOrder: @js($dateOrder ?? 'auto'),
                     hasErrors: @js($hasErrors),
+                    salaryRates: @js($salaryRates ?? []),
                     removed: [],
                     dirty: false,
                     saving: false,
                     checking: false,
                     checkError: '',
+                    matchingRate(line) {
+                        const row = this.edits[line] || {};
+                        if (!row.salary_grade || !row.salary_step || !row.salary_schedule_year) return null;
+                        return this.salaryRates.find(r => r.salary_grade === row.salary_grade && r.salary_step === row.salary_step && String(r.year) === String(row.salary_schedule_year)) || null;
+                    },
+                    updateRowSalary(line) {
+                        const row = this.edits[line];
+                        if (!row) return;
+                        if (row.salary_grade && !row.salary_schedule_year) {
+                            row.salary_schedule_year = '{{ now()->year }}';
+                        }
+                        const rate = this.matchingRate(line);
+                        if (rate) row.monthly_salary = rate.monthly_salary;
+                    },
                     async checkRecords() {
                         if (this.checking || this.saving || this.removed.length === {{ count($rows) }}) return;
                         this.checking = true;
@@ -170,13 +185,31 @@
                 <p x-show="!dirty" style="font-size:11px;line-height:1.4" class="font-medium" :class="hasErrors ? 'text-red-700' : 'text-green-800'" x-text="hasErrors ? 'Correct the highlighted cells, then check records again.' : 'All records passed. You can now create the employee accounts.'"></p>
                 <div class="max-h-[36rem] overflow-auto rounded-lg border border-slate-200">
                     <table class="w-full text-left text-xs">
-                        <thead class="sticky top-0 z-10 bg-slate-100"><tr><th class="whitespace-nowrap p-2">Row</th>@foreach(\App\Services\EmployeeImportSheetReader::LABELS as $heading => $label)<th class="whitespace-nowrap p-2">{{ $label }}@unless(in_array($heading, ['middlename', 'hris_username', 'rfid_number'])) * @endunless</th>@endforeach<th class="whitespace-nowrap p-2">Action</th></tr></thead>
+                        <thead class="sticky top-0 z-30 bg-slate-100">
+                            <tr>
+                                <th class="sticky left-0 z-40 w-12 min-w-[3rem] whitespace-nowrap bg-slate-100 p-2">Row</th>
+                                @foreach(\App\Services\EmployeeImportSheetReader::LABELS as $heading => $label)
+                                    @php($stickyHead = match ($heading) {
+                                        'firstname' => 'sticky left-[3rem] z-40 min-w-[11rem] bg-slate-100',
+                                        'lastname' => 'sticky left-[14rem] z-40 min-w-[11rem] border-r border-slate-300 bg-slate-100 shadow-[4px_0_8px_-4px_rgba(15,23,42,0.12)]',
+                                        default => '',
+                                    })
+                                    <th class="whitespace-nowrap p-2 {{ $stickyHead }}">{{ $label }}@unless(in_array($heading, ['middlename', 'hris_username', 'rfid_number', 'salary_grade', 'salary_step', 'salary_schedule_year', 'monthly_salary'])) * @endunless</th>
+                                @endforeach
+                                <th class="whitespace-nowrap p-2">Action</th>
+                            </tr>
+                        </thead>
                         <tbody>
                             @foreach($rows as $row)
                                 <tr class="border-t border-slate-200" x-show="!removed.includes('{{ $row['line'] }}')">
-                                    <th class="p-2">{{ $row['line'] }}</th>
+                                    <th class="sticky left-0 z-20 w-12 min-w-[3rem] bg-white p-2">{{ $row['line'] }}</th>
                                     @foreach(\App\Services\EmployeeImportSheetReader::LABELS as $heading => $label)
-                                        <td class="align-top p-2" :class="{ 'bg-red-50': (errors['{{ $row['line'] }}']?.['{{ $heading }}'] || []).length > 0 }">
+                                        @php($stickyCell = match ($heading) {
+                                            'firstname' => 'sticky left-[3rem] z-20 min-w-[11rem] bg-white',
+                                            'lastname' => 'sticky left-[14rem] z-20 min-w-[11rem] border-r border-slate-200 bg-white shadow-[4px_0_8px_-4px_rgba(15,23,42,0.12)]',
+                                            default => '',
+                                        })
+                                        <td class="align-top p-2 {{ $stickyCell }}" :class="{ 'bg-red-50': (errors['{{ $row['line'] }}']?.['{{ $heading }}'] || []).length > 0 }">
                                             @if(in_array($heading, ['division', 'employment_status']))
                                                 @php($options = $heading === 'division' ? $divisions : ['Regular', 'Job Order', 'Contract of Service'])
                                                 <select id="import-{{ $row['line'] }}-{{ $heading }}" aria-label="{{ $label }} for row {{ $row['line'] }}" x-model="edits[{{ $row['line'] }}]['{{ $heading }}']" class="block rounded-lg border px-2 py-1 text-xs" :class="(errors['{{ $row['line'] }}']?.['{{ $heading }}'] || []).length > 0 ? 'border-red-400' : 'border-slate-300'" style="width:{{ $heading === 'division' ? '26rem' : '14rem' }};min-width:{{ $heading === 'division' ? '26rem' : '14rem' }};padding-right:2.5rem" :title="edits[{{ $row['line'] }}]['{{ $heading }}']" :aria-invalid="(errors['{{ $row['line'] }}']?.['{{ $heading }}'] || []).length > 0 ? 'true' : 'false'">
@@ -184,8 +217,28 @@
                                                     @if(filled($row['data'][$heading]) && !in_array($row['data'][$heading], $options))<option value="{{ $row['data'][$heading] }}">{{ $row['data'][$heading] }} (choose a valid option)</option>@endif
                                                     @foreach($options as $option)<option value="{{ $option }}">{{ $option }}</option>@endforeach
                                                 </select>
+                                            @elseif($heading === 'salary_grade')
+                                                <select id="import-{{ $row['line'] }}-salary_grade" aria-label="{{ $label }} for row {{ $row['line'] }}" x-model="edits[{{ $row['line'] }}]['salary_grade']" @change="updateRowSalary({{ $row['line'] }})" class="block w-36 min-w-[9rem] rounded-lg border px-2 py-1 text-xs" :class="(errors['{{ $row['line'] }}']?.['salary_grade'] || []).length > 0 ? 'border-red-400' : 'border-slate-300'" style="padding-right:2rem">
+                                                    <option value="">No salary grade</option>
+                                                    @foreach($salaryGrades ?? [] as $sg)<option value="{{ $sg }}">{{ $sg }}</option>@endforeach
+                                                </select>
+                                            @elseif($heading === 'salary_step')
+                                                <select id="import-{{ $row['line'] }}-salary_step" aria-label="{{ $label }} for row {{ $row['line'] }}" x-model="edits[{{ $row['line'] }}]['salary_step']" @change="updateRowSalary({{ $row['line'] }})" class="block w-28 min-w-[7rem] rounded-lg border px-2 py-1 text-xs" :class="(errors['{{ $row['line'] }}']?.['salary_step'] || []).length > 0 ? 'border-red-400' : 'border-slate-300'" style="padding-right:2rem">
+                                                    <option value="">Select step</option>
+                                                    @foreach($salarySteps ?? [] as $stepOpt)<option value="{{ $stepOpt }}">{{ $stepOpt }}</option>@endforeach
+                                                </select>
+                                            @elseif($heading === 'salary_schedule_year')
+                                                <select id="import-{{ $row['line'] }}-salary_schedule_year" aria-label="{{ $label }} for row {{ $row['line'] }}" x-model="edits[{{ $row['line'] }}]['salary_schedule_year']" @change="updateRowSalary({{ $row['line'] }})" class="block w-28 min-w-[7rem] rounded-lg border px-2 py-1 text-xs" :class="(errors['{{ $row['line'] }}']?.['salary_schedule_year'] || []).length > 0 ? 'border-red-400' : 'border-slate-300'" style="padding-right:2rem">
+                                                    <option value="">Year</option>
+                                                    @foreach($salaryYears ?? [] as $sYear)<option value="{{ $sYear }}">{{ $sYear }}</option>@endforeach
+                                                </select>
+                                            @elseif($heading === 'monthly_salary')
+                                                <div class="relative w-40">
+                                                    <span aria-hidden="true" class="pointer-events-none absolute inset-y-0 z-10 flex items-center text-xs font-semibold text-slate-500" style="left:0.65rem">₱</span>
+                                                    <input id="import-{{ $row['line'] }}-monthly_salary" aria-label="{{ $label }} for row {{ $row['line'] }}" type="text" inputmode="decimal" x-model="edits[{{ $row['line'] }}]['monthly_salary']" :readonly="!!matchingRate({{ $row['line'] }})" placeholder="0.00" class="w-40 rounded-lg border py-1 pr-2 text-xs" style="padding-left:1.75rem" :class="[(errors['{{ $row['line'] }}']?.['monthly_salary'] || []).length > 0 ? 'border-red-400' : 'border-slate-300', matchingRate({{ $row['line'] }}) ? 'bg-slate-50 text-slate-600' : 'bg-white']">
+                                                </div>
                                             @else
-                                                <input id="import-{{ $row['line'] }}-{{ $heading }}" aria-label="{{ $label }} for row {{ $row['line'] }}" type="text" x-model="edits[{{ $row['line'] }}]['{{ $heading }}']" maxlength="{{ $heading === 'hris_username' ? 64 : 255 }}" placeholder="{{ $heading === 'hris_username' ? 'Auto-suggest if blank' : ($heading === 'service_start_date' ? 'e.g. 31 Jan 2026' : $label) }}" class="w-48 rounded-lg border px-2 py-1 text-xs" :class="(errors['{{ $row['line'] }}']?.['{{ $heading }}'] || []).length > 0 ? 'border-red-400' : 'border-slate-300'" :aria-invalid="(errors['{{ $row['line'] }}']?.['{{ $heading }}'] || []).length > 0 ? 'true' : 'false'">
+                                                <input id="import-{{ $row['line'] }}-{{ $heading }}" aria-label="{{ $label }} for row {{ $row['line'] }}" type="text" x-model="edits[{{ $row['line'] }}]['{{ $heading }}']" maxlength="{{ $heading === 'hris_username' ? 64 : 255 }}" placeholder="{{ $heading === 'hris_username' ? 'Auto-suggest if blank' : ($heading === 'service_start_date' ? 'e.g. 31 Jan 2026' : $label) }}" class="{{ in_array($heading, ['firstname', 'lastname']) ? 'w-40' : 'w-48' }} rounded-lg border px-2 py-1 text-xs" :class="(errors['{{ $row['line'] }}']?.['{{ $heading }}'] || []).length > 0 ? 'border-red-400' : 'border-slate-300'" :aria-invalid="(errors['{{ $row['line'] }}']?.['{{ $heading }}'] || []).length > 0 ? 'true' : 'false'">
                                                 @if($heading === 'hris_username')<p class="mt-1 text-slate-500">@dmw.gov.ph</p>@endif
                                             @endif
                                             <template x-for="err in (errors['{{ $row['line'] }}']?.['{{ $heading }}'] || [])" :key="err">

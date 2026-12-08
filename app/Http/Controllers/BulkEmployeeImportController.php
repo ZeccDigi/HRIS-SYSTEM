@@ -44,9 +44,10 @@ class BulkEmployeeImportController extends Controller
             try {
                 $sheet = $book->getActiveSheet()->setTitle('Employees');
                 $sheet->fromArray(array_values(EmployeeImportSheetReader::LABELS), null, 'A1');
-                $sheet->getStyle('A1:K1')->getFont()->setBold(true);
+                $sheet->getStyle('A1:O1')->getFont()->setBold(true);
                 $sheet->getStyle('D2:E201')->getNumberFormat()->setFormatCode(NumberFormat::FORMAT_TEXT);
-                $sheet->getStyle('J2:K201')->getNumberFormat()->setFormatCode(NumberFormat::FORMAT_TEXT);
+                $sheet->getStyle('J2:J201')->getNumberFormat()->setFormatCode(NumberFormat::FORMAT_TEXT);
+                $sheet->getStyle('O2:O201')->getNumberFormat()->setFormatCode(NumberFormat::FORMAT_TEXT);
                 $sheet->getStyle('I2:I201')->getNumberFormat()->setFormatCode('yyyy-mm-dd');
                 $options = $book->createSheet()->setTitle('DivisionOptions');
                 $divisions = $service->divisions();
@@ -77,8 +78,8 @@ class BulkEmployeeImportController extends Controller
                 $sheet->setDataValidation('H2:H201', $statusValidation);
                 $options->setSheetState(Worksheet::SHEETSTATE_VERYHIDDEN);
                 $sheet->freezePane('A2');
-                $sheet->setAutoFilter('A1:K201');
-                foreach (range('A', 'K') as $column) {
+                $sheet->setAutoFilter('A1:O201');
+                foreach (range('A', 'O') as $column) {
                     $sheet->getColumnDimension($column)->setWidth(24);
                 }
                 $instructions = $book->createSheet()->setTitle('Instructions');
@@ -86,7 +87,7 @@ class BulkEmployeeImportController extends Controller
                     ['Fill one employee per row on the Employees sheet. Up to 200 employees per import.'],
                     ['Personal Email is the employee’s own email used for recovery and OTP.'],
                     ['Missing fields can be filled in the HRIS table after upload.'],
-                    ['Middle Name and RFID are optional. Blank usernames receive editable suggestions.'],
+                    ['Middle Name, RFID, and Salary fields are optional. Blank usernames receive editable suggestions.'],
                     ['Excel dates and common written dates are accepted. Choose date order for ambiguous numeric dates.'],
                     ['Contact Number and RFID should be Text to preserve leading zeroes.'],
                     ['Check records before creating accounts. Login details are emailed to each Personal Email after account creation.'],
@@ -284,12 +285,18 @@ class BulkEmployeeImportController extends Controller
         $batch['token'] = (string) Str::uuid();
         app(EmployeeImportDraftStore::class)->put($request->user()->id, 'bulk_employee_import', $batch);
 
+        $salaryRates = \App\Models\SalaryRate::where('is_active', true)->where('year', '<=', now()->year)->get(['salary_grade', 'salary_step', 'year', 'monthly_salary']);
+        $salaryGrades = \App\Models\UtilityOption::listFor('salary_grades')->pluck('value')->all();
+        $salarySteps = \App\Models\UtilityOption::listFor('step_increments')->pluck('value')->all();
+        $salaryYears = collect(range((int) now()->year, 2000))->merge($salaryRates->pluck('year'))->unique()->sortDesc()->values()->all();
+
         return $this->page([
             'divisions' => $service->divisions(), 'rows' => $batch['rows'],
             'currentFilename' => $batch['filename'] ?? '',
             'hasErrors' => collect($batch['rows'])->contains(fn ($row) => count($row['errors']) > 0),
             'needsDateOrder' => collect($batch['rows'])->contains(fn ($row) => $service->hasAmbiguousDate((string) $row['data']['service_start_date'])),
             'token' => $batch['token'], 'dateOrder' => $batch['date_order'] ?? 'auto', 'notice' => $notice,
+            'salaryRates' => $salaryRates, 'salaryGrades' => $salaryGrades, 'salarySteps' => $salarySteps, 'salaryYears' => $salaryYears,
         ]);
     }
 

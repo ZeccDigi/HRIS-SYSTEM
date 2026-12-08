@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Employee;
+use App\Models\SalaryRate;
 use App\Models\User;
 use App\Models\UtilityOption;
 use App\Support\UtilityOptionRegistry;
@@ -16,7 +17,8 @@ class BulkEmployeeImportService
 {
     public const HEADERS = [
         'firstname', 'lastname', 'middlename', 'contact_number', 'notification_email',
-        'division', 'position', 'employment_status', 'service_start_date', 'hris_username', 'rfid_number',
+        'division', 'position', 'employment_status', 'service_start_date', 'rfid_number',
+        'salary_grade', 'salary_step', 'salary_schedule_year', 'monthly_salary', 'hris_username',
     ];
 
     public const LIMIT = 200;
@@ -83,6 +85,11 @@ class BulkEmployeeImportService
 
     public function normalizeRows(array $rows, string $order = 'auto'): array
     {
+        $rates = SalaryRate::where('is_active', true)
+            ->where('year', '<=', now()->year)
+            ->get()
+            ->keyBy(fn (SalaryRate $r) => $r->salary_grade.'|'.$r->salary_step.'|'.$r->year);
+
         foreach ($rows as &$row) {
             foreach (self::HEADERS as $field) {
                 $row['data'][$field] = trim((string) ($row['data'][$field] ?? ''));
@@ -93,6 +100,35 @@ class BulkEmployeeImportService
             $row['data']['service_start_date'] = $this->normalizeDate($row['data']['service_start_date'], $order) ?? $row['data']['service_start_date'];
             if ($row['data']['rfid_number'] === '') {
                 $row['data']['rfid_number'] = null;
+            }
+
+            $sg = $row['data']['salary_grade'];
+            if ($sg !== '' && ctype_digit($sg)) {
+                $sg = 'SG '.$sg;
+            } elseif ($sg !== '' && preg_match('/^sg\s*(\d+)$/i', $sg, $m)) {
+                $sg = 'SG '.$m[1];
+            }
+            $row['data']['salary_grade'] = $sg !== '' ? $sg : null;
+
+            $step = $row['data']['salary_step'];
+            if ($step !== '' && ctype_digit($step)) {
+                $step = 'Step '.$step;
+            } elseif ($step !== '' && preg_match('/^step\s*(\d+)$/i', $step, $m)) {
+                $step = 'Step '.$m[1];
+            }
+            $row['data']['salary_step'] = $step !== '' ? $step : null;
+
+            $sYear = $row['data']['salary_schedule_year'];
+            $row['data']['salary_schedule_year'] = $sYear !== '' ? (ctype_digit($sYear) ? (int) $sYear : $sYear) : ($row['data']['salary_grade'] ? (int) now()->year : null);
+
+            $rawSalary = str_replace(['₱', ',', ' '], '', (string) $row['data']['monthly_salary']);
+            $row['data']['monthly_salary'] = $rawSalary !== '' ? $rawSalary : null;
+
+            if ($row['data']['salary_grade'] && $row['data']['salary_step'] && $row['data']['salary_schedule_year']) {
+                $matchedRate = $rates->get($row['data']['salary_grade'].'|'.$row['data']['salary_step'].'|'.$row['data']['salary_schedule_year']);
+                if ($matchedRate) {
+                    $row['data']['monthly_salary'] = (string) $matchedRate->monthly_salary;
+                }
             }
         }
         unset($row);
@@ -145,6 +181,9 @@ class BulkEmployeeImportService
                 }
             }
         }
+        $salaryGrades = UtilityOption::listFor('salary_grades')->pluck('value')->all();
+        $salarySteps = UtilityOption::listFor('step_increments')->pluck('value')->all();
+
         foreach ($rows as &$row) {
             $data = $row['data'];
             $validator = Validator::make($data, [
@@ -159,6 +198,10 @@ class BulkEmployeeImportService
                 'service_start_date' => 'required|date_format:Y-m-d',
                 'hris_username' => ['required', 'string', 'max:64', 'regex:/^[a-z0-9._-]+$/'],
                 'rfid_number' => 'nullable|string|max:255|unique:employees,rfid_number',
+                'salary_grade' => ['nullable', 'string', Rule::in($salaryGrades)],
+                'salary_step' => ['nullable', 'required_with:salary_grade', 'string', Rule::in($salarySteps)],
+                'salary_schedule_year' => ['nullable', 'required_with:salary_grade', 'integer', 'min:2000', 'max:'.now()->year],
+                'monthly_salary' => ['nullable', 'numeric', 'min:0', 'max:9999999.99'],
             ], [], EmployeeImportSheetReader::LABELS);
             $validator->passes();
             if (User::where('email', $data['hris_username'].'@dmw.gov.ph')->exists()) {
