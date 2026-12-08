@@ -24,12 +24,14 @@ window.pdsEditor = {
                 const key=pathFor(el.name);if(tabs[key.split('.')[0]])values[key]=el.value;
             });return values;
         };
+        const hasErrors=Boolean(config.errors?.length);
         const initial=read();let queued=false;
         const refresh=()=>{
             const values=read(), dirty=new Set();
-            for(const key of new Set([...Object.keys(initial),...Object.keys(values)])){
+            for(const key of new Set([...Object.keys(initial),...Object.keys(values),...(hasErrors?Object.keys(config.approved??{}):[])])){
                 const prefix=key.split('.')[0];
-                const baseline=pending.has(key)?config.approved[key]:initial[key];
+                if(!tabs[prefix])continue;
+                const baseline=(hasErrors||pending.has(key))?config.approved?.[key]:initial[key];
                 const rowPrefix=key.slice(0,key.lastIndexOf('.')+1);
                 if ((key.endsWith('.is_gov_service') || (prefix==='others'&&key.endsWith('.type'))) && !Object.keys(values).some(k=>k.startsWith(rowPrefix)&&k!==key&&normal(k,values[k])!==''))continue;
                 if(normal(key,values[key])!==normal(key,baseline))dirty.add(tabs[prefix]);

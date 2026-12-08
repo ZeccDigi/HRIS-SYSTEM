@@ -91,7 +91,8 @@ class PdsSubmissionService
             if (blank($value) || (!$allowNa && in_array(strtoupper(trim((string)$value)), ['NA','N/A'], true))) $errors[$key] = "$label is required. Complete it".($allowNa ? ' or mark N/A.' : '.');
         };
         foreach (['personal','family','gov_id'] as $prefix) foreach (self::FIELDS[$prefix] as $field) {
-            $require("$prefix.$field", self::SECTIONS[$prefix].': '.str_replace('_',' ',$field), !in_array("$prefix.$field", $essential, true));
+            $sectionLabel = $prefix === 'gov_id' ? 'Government ID' : self::SECTIONS[$prefix];
+            $require("$prefix.$field", $sectionLabel.': '.str_replace('_',' ',$field), !in_array("$prefix.$field", $essential, true));
         }
         foreach (['children','education','eligibility','work_experience','voluntary','training','others','references'] as $prefix) {
             if (in_array($prefix, $na, true)) { $request->merge([$prefix=>[]]); continue; }
