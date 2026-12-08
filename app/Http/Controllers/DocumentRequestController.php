@@ -42,7 +42,10 @@ class DocumentRequestController extends Controller
                     $employee=$snapshot->employee;
                     $live=$snapshot->year===(int)now()->year && $snapshot->year===(int)($employee->pds_record_year??now()->year);
                     $reviews=$live?$employee->pdsSectionReviews:collect($snapshot->reviews??[]);
-                    return ['employee'=>$employee,'year'=>$snapshot->year,'submitted_at'=>$snapshot->submitted_at,'status'=>app(PdsCompletionService::class)->summary($reviews)['status'],'record'=>$snapshot];
+                    $hasPending = $reviews->contains(fn ($r) => data_get($r, 'status') === 'pending');
+                    $hasRejected = $reviews->contains(fn ($r) => data_get($r, 'status') === 'rejected');
+                    $status = $hasPending ? 'pending' : ($hasRejected ? 'rejected' : ($reviews->isNotEmpty() ? 'approved' : 'pending'));
+                    return ['employee'=>$employee,'year'=>$snapshot->year,'submitted_at'=>$snapshot->submitted_at,'status'=>$status,'record'=>$snapshot];
                 });
         }else{
             $records=Saln::with('employee')->whereNotNull('submitted_at')->whereYear('as_of_date',$year)->whereHas('employee')
