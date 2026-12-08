@@ -14,14 +14,28 @@ class CoreTimeRequestController extends Controller
         $employee = $request->user()->employee;
         abort_unless($employee, 403);
         $pending = CoreTimeRequest::where('employee_id', $employee->id)->where('status', 'pending')->first();
-        $formEmployee = clone $employee;
-        $formEmployee->forceFill($pending ? $pending->only(['core_time_start_date', 'core_time_end_date', 'core_time_schedule']) : [
+        $defaultSchedule = $employee->core_time_schedule ?: array_fill_keys(
+            ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'],
+            ['am_start' => '08:00', 'am_end' => '12:00', 'pm_start' => '13:00', 'pm_end' => '17:00']
+        );
+        $createDefaults = [
             'core_time_start_date' => now('Asia/Manila')->toDateString(),
             'core_time_end_date' => max(now('Asia/Manila')->endOfMonth()->toDateString(), $employee->core_time_end_date?->toDateString() ?? ''),
-            'core_time_schedule' => $employee->core_time_schedule ?: array_fill_keys(
-                ['monday', 'tuesday', 'wednesday', 'thursday', 'friday'],
-                ['am_start' => '08:00', 'am_end' => '12:00', 'pm_start' => '13:00', 'pm_end' => '17:00']
-            ),
+            'core_time_schedule' => $defaultSchedule,
+            'reason' => '',
+        ];
+        $editDefaults = $pending ? [
+            'core_time_start_date' => $pending->core_time_start_date?->format('Y-m-d') ?? '',
+            'core_time_end_date' => $pending->core_time_end_date?->format('Y-m-d') ?? '',
+            'core_time_schedule' => $pending->core_time_schedule ?? [],
+            'reason' => $pending->reason ?? '',
+        ] : null;
+        $openEdit = $pending && ($request->filled('edit') || old('_method') === 'PUT');
+        $formEmployee = clone $employee;
+        $formEmployee->forceFill($openEdit ? $pending->only(['core_time_start_date', 'core_time_end_date', 'core_time_schedule']) : [
+            'core_time_start_date' => $createDefaults['core_time_start_date'],
+            'core_time_end_date' => $createDefaults['core_time_end_date'],
+            'core_time_schedule' => $createDefaults['core_time_schedule'],
         ]);
         $tab = $request->query('tab') === 'designation' ? 'designation' : 'requests';
         $year = $request->integer('year', now('Asia/Manila')->year);
@@ -48,7 +62,7 @@ class CoreTimeRequestController extends Controller
             ->when($search !== '', fn ($query) => $query->where(fn ($q) => $q->where('status', 'like', '%'.$search.'%')
                 ->orWhere('core_time_start_date', 'like', '%'.$search.'%')->orWhere('core_time_end_date', 'like', '%'.$search.'%')))
             ->latest()->paginate(10)->withQueryString();
-        return view('core-time.index', compact('employee', 'formEmployee', 'pending', 'requests', 'designation', 'tab', 'year', 'yearOptions', 'month', 'status', 'search'));
+        return view('core-time.index', compact('employee', 'formEmployee', 'pending', 'createDefaults', 'editDefaults', 'openEdit', 'requests', 'designation', 'tab', 'year', 'yearOptions', 'month', 'status', 'search'));
     }
 
     public function store(Request $request, CoreTimeRequestService $service)

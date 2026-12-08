@@ -108,11 +108,15 @@ test('employee core time uses a request modal and filters only their own request
     $otherRequest = CoreTimeRequest::latest('id')->firstOrFail();
     $this->actingAs($employee)->post(route('core-time.store'), coreTimePayload())->assertSessionHasNoErrors();
     $ownRequest = CoreTimeRequest::latest('id')->firstOrFail();
-    $response = $this->get(route('core-time.index'))->assertOk()->assertSee('Edit Pending Request')->assertSee('Designation');
+    $response = $this->get(route('core-time.index'))->assertOk()->assertSee('Request Core Time')->assertSee('Edit pending request')->assertSee('Designation');
     expect($response->viewData('requests')->pluck('id')->all())->toBe([$ownRequest->id]);
     $dom = new DOMDocument; @$dom->loadHTML($response->getContent());
     $form = $dom->getElementById('core-time-request-form');
-    expect($form)->not->toBeNull()->and($form->getAttribute('action'))->toBe(route('core-time.update', $ownRequest));
+    expect($form)->not->toBeNull()->and($form->getAttribute('action'))->toBe(route('core-time.store'));
+    $editResponse = $this->get(route('core-time.index', ['edit' => $ownRequest->id]))->assertOk()->assertSee('Edit Pending Core-Time Request');
+    $editDom = new DOMDocument; @$editDom->loadHTML($editResponse->getContent());
+    $editForm = $editDom->getElementById('core-time-request-form');
+    expect($editForm)->not->toBeNull()->and($editForm->getAttribute('action'))->toBe(route('core-time.update', $ownRequest));
     $node = $form->parentNode;
     while ($node instanceof DOMElement && !$node->hasAttribute('x-on:open-modal.window')) $node = $node->parentNode;
     expect($node instanceof DOMElement)->toBeTrue()->and($node->getAttribute('x-on:open-modal.window'))->toContain('core-time-request');

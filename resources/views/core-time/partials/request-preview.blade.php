@@ -28,7 +28,7 @@
                 </div>
             </form>
         @elseif(!$canReview && $record->status === 'pending')
-            <a href="{{ route('core-time.index') }}#core-time-request-form" class="inline-flex rounded-lg border border-blue-200 bg-white px-4 py-2 text-sm font-semibold text-blue-800">Edit pending request</a>
+            <a href="{{ route('core-time.index', ['edit' => $record->id]) }}" class="inline-flex rounded-lg border border-blue-200 bg-white px-4 py-2 text-sm font-semibold text-blue-800">Edit pending request</a>
         @endif
 
 <x-rejection-dialog />
