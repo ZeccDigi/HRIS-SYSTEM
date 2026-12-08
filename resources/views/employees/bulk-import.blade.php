@@ -189,11 +189,7 @@
                             <tr>
                                 <th class="sticky left-0 z-40 w-12 min-w-[3rem] whitespace-nowrap bg-slate-100 p-2">Row</th>
                                 @foreach(\App\Services\EmployeeImportSheetReader::LABELS as $heading => $label)
-                                    @php($stickyHead = match ($heading) {
-                                        'firstname' => 'sticky left-[3rem] z-40 min-w-[11rem] bg-slate-100',
-                                        'lastname' => 'sticky left-[14rem] z-40 min-w-[11rem] border-r border-slate-300 bg-slate-100 shadow-[4px_0_8px_-4px_rgba(15,23,42,0.12)]',
-                                        default => '',
-                                    })
+                                    @php($stickyHead = $heading === 'firstname' ? 'sticky left-[3rem] z-40 min-w-[11rem] border-r border-slate-300 bg-slate-100 shadow-[4px_0_8px_-4px_rgba(15,23,42,0.12)]' : '')
                                     <th class="whitespace-nowrap p-2 {{ $stickyHead }}">{{ $label }}@unless(in_array($heading, ['middlename', 'hris_username', 'rfid_number', 'salary_grade', 'salary_step', 'salary_schedule_year', 'monthly_salary'])) * @endunless</th>
                                 @endforeach
                                 <th class="whitespace-nowrap p-2">Action</th>
@@ -204,11 +200,7 @@
                                 <tr class="border-t border-slate-200" x-show="!removed.includes('{{ $row['line'] }}')">
                                     <th class="sticky left-0 z-20 w-12 min-w-[3rem] bg-white p-2">{{ $row['line'] }}</th>
                                     @foreach(\App\Services\EmployeeImportSheetReader::LABELS as $heading => $label)
-                                        @php($stickyCell = match ($heading) {
-                                            'firstname' => 'sticky left-[3rem] z-20 min-w-[11rem] bg-white',
-                                            'lastname' => 'sticky left-[14rem] z-20 min-w-[11rem] border-r border-slate-200 bg-white shadow-[4px_0_8px_-4px_rgba(15,23,42,0.12)]',
-                                            default => '',
-                                        })
+                                        @php($stickyCell = $heading === 'firstname' ? 'sticky left-[3rem] z-20 min-w-[11rem] border-r border-slate-200 bg-white shadow-[4px_0_8px_-4px_rgba(15,23,42,0.12)]' : '')
                                         <td class="align-top p-2 {{ $stickyCell }}" :class="{ 'bg-red-50': (errors['{{ $row['line'] }}']?.['{{ $heading }}'] || []).length > 0 }">
                                             @if(in_array($heading, ['division', 'employment_status']))
                                                 @php($options = $heading === 'division' ? $divisions : ['Regular', 'Job Order', 'Contract of Service'])
