@@ -1082,11 +1082,11 @@
                                             <x-text-input placeholder="N/A" class="w-full text-[10px] font-bold border-gray-50 focus:border-indigo-100" x-model="ref.name" ::name="`references[${index}][name]`" />
                                         </div>
                                         <div class="space-y-1">
-                                            <x-input-label value="Address" class="text-[9px] font-black uppercase text-gray-400 tracking-widest" />
+                                            <x-input-label value="Office Address" class="text-[9px] font-black uppercase text-gray-400 tracking-widest" />
                                             <x-text-input placeholder="N/A" class="w-full text-[10px] font-bold border-gray-50 focus:border-indigo-100" x-model="ref.address" ::name="`references[${index}][address]`" />
                                         </div>
                                         <div class="space-y-1">
-                                            <x-input-label value="Telephone" class="text-[9px] font-black uppercase text-gray-400 tracking-widest" />
+                                            <x-input-label value="Telephone / Email" class="text-[9px] font-black uppercase text-gray-400 tracking-widest" />
                                             <x-text-input placeholder="N/A" class="w-full text-[10px] font-bold border-gray-50 focus:border-indigo-100" x-model="ref.telephone_no" ::name="`references[${index}][telephone_no]`" />
                                         </div>
                                     </div>

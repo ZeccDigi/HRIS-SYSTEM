@@ -109,10 +109,12 @@ class PdsSubmissionService
             $seenSignatures = [];
             $keyFields = self::DUPLICATE_KEYS[$prefix] ?? [];
             foreach ($rows as $index=>$row) {
-                foreach (self::FIELDS[$prefix] as $field) {
-                    $key = "$prefix.$index.$field";
-                    $allowNa = in_array($key, $allowed, true) || $prefix === 'references';
-                    $require($key, self::SECTIONS[$prefix].' row '.($index+1).': '.str_replace('_',' ',$field), $allowNa);
+                if ($prefix !== 'references') {
+                    foreach (self::FIELDS[$prefix] as $field) {
+                        $key = "$prefix.$index.$field";
+                        $allowNa = in_array($key, $allowed, true);
+                        $require($key, self::SECTIONS[$prefix].' row '.($index+1).': '.str_replace('_',' ',$field), $allowNa);
+                    }
                 }
                 if ($keyFields !== [] && is_array($row)) {
                     $parts = array_map(fn ($f) => strtolower(trim((string) ($row[$f] ?? ''))), $keyFields);
