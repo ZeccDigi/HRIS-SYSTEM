@@ -28,13 +28,16 @@
                 fn ($stage) => $stage['status'] === 'rejected'
             );
 
-        $displayStatus = $hasRejected
-            ? 'rejected'
-            : ($approvedCount === 3 ? 'approved' : 'pending');
+        $displayStatus = match (strtolower((string) $leaf->status)) {
+            'expired' => 'expired',
+            'cancelled' => 'cancelled',
+            default => $hasRejected ? 'rejected' : ($approvedCount === 3 ? 'approved' : 'pending'),
+        };
 
         $statusClass = match ($displayStatus) {
             'approved' => 'bg-green-500 text-white',
             'rejected' => 'bg-red-500 text-white',
+            'expired', 'cancelled' => 'border border-slate-200 bg-slate-100 text-slate-600',
             default => 'border border-orange-100 bg-orange-50 text-orange-700',
         };
 
@@ -118,7 +121,7 @@
 
         {{-- Date Filed --}}
         <td class="px-2 py-3 text-center align-middle">
-            <div class="min-w-0 break-words text-center text-sm font-medium leading-5 text-gray-700">
+            <div class="min-w-0 break-words text-center font-medium text-gray-700" style="font-size:13px;line-height:1.35">
                 {{ \Carbon\Carbon::parse($leaf->date_filed)->format('M d, Y') }}
             </div>
         </td>
@@ -126,7 +129,8 @@
         {{-- Employee Name --}}
         <td class="px-2 py-3 align-middle">
             <div
-                class="min-w-0 break-words text-sm font-bold leading-5 text-gray-900 [overflow-wrap:anywhere]"
+                class="min-w-0 break-words font-bold text-gray-900 [overflow-wrap:anywhere]"
+                style="font-size:13px;line-height:1.35"
                 title="{{ $employeeName }}"
             >
                 {{ $employeeName ?: __('N/A') }}
@@ -136,7 +140,8 @@
         {{-- Leave Type --}}
         <td class="px-2 py-3 text-left align-middle">
             <div
-                class="min-w-0 break-normal whitespace-normal text-left text-sm font-normal leading-5 text-gray-900"
+                class="min-w-0 break-normal whitespace-normal text-left font-normal text-gray-900"
+                style="font-size:13px;line-height:1.35"
                 title="{{ $leaveTypeName }}"
             >
                 {{ $leaveTypeName ?: __('N/A') }}

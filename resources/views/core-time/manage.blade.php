@@ -136,17 +136,17 @@
                     <thead class="border-b border-slate-300 bg-slate-50 [&_th]:bg-slate-50">
                         <tr>
                             @foreach(['Date Submitted', 'Employee', 'Division', 'Effective Period', 'Status', 'Action'] as $heading)
-                                <th scope="col" class="px-2 py-3 text-center text-[10px] font-black uppercase leading-4 tracking-wider text-gray-500">{{ $heading }}</th>
+                                <th scope="col" class="px-2 py-3 {{ in_array($heading, ['Date Submitted', 'Division'], true) ? 'text-left' : 'text-center' }} text-[10px] font-black uppercase leading-4 tracking-wider text-gray-500" @if(in_array($heading, ['Date Submitted', 'Division'], true)) style="text-align: left;" @endif>{{ $heading }}</th>
                             @endforeach
                         </tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100">
                         @forelse($requests as $record)
                             <tr class="transition-colors hover:bg-slate-50">
-                                <td class="whitespace-nowrap px-2 py-2.5 text-center text-xs text-slate-600">{{ $record->created_at->timezone('Asia/Manila')->format('M d, Y') }}</td>
-                                <td class="break-words px-2 py-2.5 text-center text-xs font-semibold text-slate-800">{{ $record->employee?->firstname }} {{ $record->employee?->lastname }}</td>
-                                <td class="break-words px-2 py-2.5 text-center text-xs text-slate-600">{{ $record->employee?->division ?: '—' }}</td>
-                                <td class="whitespace-nowrap px-2 py-2.5 text-center text-xs text-slate-600">{{ $record->core_time_start_date->format('M d, Y') }} to {{ $record->core_time_end_date->format('M d, Y') }}</td>
+                                <td class="whitespace-nowrap px-2 py-2.5 text-left text-slate-600" style="font-size:13px;line-height:1.35">{{ $record->created_at->timezone('Asia/Manila')->format('M d, Y') }}</td>
+                                <td class="break-words px-2 py-2.5 text-center font-semibold text-slate-800" style="font-size:13px;line-height:1.35">{{ $record->employee?->firstname }} {{ $record->employee?->lastname }}</td>
+                                <td class="break-words px-2 py-2.5 text-left text-slate-600" style="font-size:13px;line-height:1.35">{{ $record->employee?->division ?: '—' }}</td>
+                                <td class="whitespace-nowrap px-2 py-2.5 text-center text-slate-600" style="font-size:13px;line-height:1.35">{{ $record->core_time_start_date->format('M d, Y') }} to {{ $record->core_time_end_date->format('M d, Y') }}</td>
                                 <td class="px-2 py-2.5 text-center">
                                     <span class="inline-flex whitespace-nowrap rounded-full px-2 py-1 text-[10px] font-bold uppercase {{ $record->status === 'approved' ? 'bg-emerald-50 text-emerald-700' : ($record->status === 'rejected' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700') }}">{{ $record->status === 'pending' ? 'To Review' : ucfirst($record->status) }}</span>
                                     @if($record->schedule_state)<span class="mt-1 block text-[10px] font-semibold {{ $record->schedule_state === 'Active' ? 'text-emerald-700' : 'text-slate-500' }}">{{ $record->schedule_state }}</span>@endif

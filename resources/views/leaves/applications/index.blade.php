@@ -178,14 +178,16 @@
 
                                 <th
                                     scope="col"
-                                    class="break-words whitespace-normal px-2 py-3 text-center text-[10px] font-black uppercase leading-4 tracking-wider text-gray-500"
+                                    class="break-words whitespace-normal px-2 py-3 text-left text-[10px] font-black uppercase leading-4 tracking-wider text-gray-500"
+                                    style="text-align: left;"
                                 >
                                     {{ __('Name') }}
                                 </th>
 
                                 <th
                                     scope="col"
-                                    class="break-words whitespace-normal px-2 py-3 text-center text-[10px] font-black uppercase leading-4 tracking-wider text-gray-500"
+                                    class="break-words whitespace-normal px-2 py-3 text-left text-[10px] font-black uppercase leading-4 tracking-wider text-gray-500"
+                                    style="text-align: left;"
                                 >
                                     <span class="whitespace-nowrap">{{ __('Leave Type') }}</span>
                                 </th>

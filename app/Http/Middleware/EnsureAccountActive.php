@@ -33,9 +33,10 @@ class EnsureAccountActive
         }
 
         if (! $user || $user->account_status !== 'disabled') {
-            if ($user) {
-                app(ApplicationExpirationService::class)->expireOverdue();
-            }
+            // Temporarily disabled: keep pending/returned applications pending until re-enabled.
+            // if ($user) {
+            //     app(ApplicationExpirationService::class)->expireOverdue();
+            // }
 
             return $next($request);
         }

@@ -19,6 +19,10 @@ class ApplicationExpirationService
      */
     public function expireOverdue(bool $force = false): int
     {
+        // Temporarily disabled: keep pending/returned applications pending until re-enabled.
+        return 0;
+
+        /*
         if (self::$ranThisRequest && ! $force) {
             return 0;
         }
@@ -74,5 +78,6 @@ class ApplicationExpirationService
         }
 
         return $expiredCount;
+        */
     }
 }

@@ -149,7 +149,7 @@
                                         <th scope="col" class="break-words px-2 py-3 text-center text-[10px] font-black uppercase leading-4 tracking-wider text-gray-500 whitespace-normal">
                                             <span class="whitespace-nowrap">Date Filed</span>
                                         </th>
-                                        <th scope="col" class="break-words px-2 py-3 text-center text-[10px] font-black uppercase leading-4 tracking-wider text-gray-500 whitespace-normal">
+                                        <th scope="col" class="break-words px-2 py-3 text-left text-[10px] font-black uppercase leading-4 tracking-wider text-gray-500 whitespace-normal">
                                             <span class="whitespace-nowrap">Leave Type</span>
                                         </th>
                                         <th scope="col" class="break-words px-2 py-3 text-left text-[10px] font-black uppercase leading-4 tracking-wider text-gray-500 whitespace-normal">
@@ -188,8 +188,11 @@
                                             ];
                                             $approvedCount = collect($stages)->where('status', 'approved')->count();
                                             $hasRejected = collect($stages)->contains(fn($stage) => $stage['status'] === 'rejected');
-                                            $displayStatus = $leaf->status === 'cancelled' ? 'Cancelled' : ($hasRejected ? 'Rejected' : ($approvedCount === 3 ? 'Approved' : 'Pending'));
-                                            $filterStatus = $leaf->status === 'cancelled' ? 'cancelled' : ($hasRejected ? 'rejected' : ($approvedCount === 3 ? 'approved' : 'pending'));
+                                            $rawStatus = strtolower((string) $leaf->status);
+                                            $filterStatus = in_array($rawStatus, ['cancelled', 'expired'], true)
+                                                ? $rawStatus
+                                                : ($hasRejected ? 'rejected' : ($approvedCount === 3 ? 'approved' : 'pending'));
+                                            $displayStatus = ucfirst($filterStatus);
                                             $leaveTypeName = Str::of($leaf->leaveType?->name ?? '')
                                                 ->replaceMatches('/\s+Leave\b/i', '')
                                                 ->replaceMatches('/\s*\/\s*/', '/ ')
@@ -235,8 +238,8 @@
                                                     {{ \Carbon\Carbon::parse($leaf->date_filed)->format('M d, Y') }}
                                                 </div>
                                             </td>
-                                            <td class="px-2 py-3 text-center align-middle">
-                                                <div class="w-full min-w-0 text-center text-sm font-normal text-gray-900 break-normal whitespace-normal">
+                                            <td class="px-2 py-3 text-left align-middle">
+                                                <div class="w-full min-w-0 text-left text-sm font-normal text-gray-900 break-normal whitespace-normal">
                                                     <span class="block break-normal whitespace-normal">{{ $leaveTypeName }}</span>
                                                     @if($leaf->is_monetization)<span class="mt-1 block text-xs text-blue-800">{{ number_format((float) $leaf->monetization_days, 3) }} days · ₱{{ number_format((float) $leaf->monetization_amount, 2) }}</span>@endif
                                                 </div>
@@ -257,7 +260,7 @@
                                                 </div>
                                             </td>
                                             <td class="px-2 py-3 text-center align-middle">
-                                                <span class="inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase {{ $filterStatus === 'approved' ? 'border-green-100 bg-green-50 text-green-700' : ($filterStatus === 'rejected' ? 'border-red-100 bg-red-50 text-red-700' : ($filterStatus === 'cancelled' ? 'border-gray-100 bg-gray-50 text-gray-600' : 'border-orange-100 bg-orange-50 text-orange-700')) }}">
+                                                <span class="inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase {{ $filterStatus === 'approved' ? 'border-green-100 bg-green-50 text-green-700' : ($filterStatus === 'rejected' ? 'border-red-100 bg-red-50 text-red-700' : (in_array($filterStatus, ['cancelled', 'expired'], true) ? 'border-slate-200 bg-slate-100 text-slate-600' : 'border-orange-100 bg-orange-50 text-orange-700')) }}">
                                                     {{ $displayStatus }}
                                                 </span>
                                             </td>

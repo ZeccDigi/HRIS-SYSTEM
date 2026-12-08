@@ -34,6 +34,7 @@ Artisan::command('applications:expire-overdue', function (\App\Services\Applicat
     $this->info("Expired {$count} overdue application(s).");
 })->purpose('Mark overdue pending/returned Leave, CTO, Travel Authority, and Locator Slip requests as expired');
 
-Schedule::command('applications:expire-overdue')
-    ->hourly()
-    ->withoutOverlapping();
+// Temporarily disabled: keep pending/returned applications pending until re-enabled.
+// Schedule::command('applications:expire-overdue')
+//     ->hourly()
+//     ->withoutOverlapping();

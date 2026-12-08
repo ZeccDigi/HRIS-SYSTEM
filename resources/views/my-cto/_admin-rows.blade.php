@@ -105,7 +105,7 @@
     >
         {{-- Date Filed --}}
         <td class="px-2 py-3 align-middle">
-            <div class="min-w-0 whitespace-normal break-words text-sm font-medium leading-5 text-gray-700">
+            <div class="min-w-0 whitespace-normal break-words font-medium text-gray-700" style="font-size:13px;line-height:1.35">
                 {{ $request->created_at?->format('M d, Y') ?? __('N/A') }}
             </div>
         </td>
@@ -113,7 +113,8 @@
         {{-- Employee: name only --}}
         <td class="px-2 py-3 align-middle">
             <div
-                class="min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] text-sm font-bold leading-5 text-gray-900"
+                class="min-w-0 whitespace-normal break-words [overflow-wrap:anywhere] font-bold text-gray-900"
+                style="font-size:13px;line-height:1.35"
                 title="{{ $employeeName }}"
             >
                 {{ $employeeName ?: __('N/A') }}
@@ -126,7 +127,8 @@
         {{-- Type --}}
         <td class="px-2 py-3 align-middle">
             <span
-                class="whitespace-normal break-words text-sm font-medium leading-5 text-gray-900"
+                class="whitespace-normal break-words font-medium text-gray-900"
+                style="font-size:13px;line-height:1.35"
             >
                 {{ $request->type_label }}
             </span>
