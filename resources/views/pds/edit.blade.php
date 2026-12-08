@@ -129,6 +129,10 @@
 
     <div class="pds-line-page min-h-screen bg-slate-50 px-2 py-3" x-data="{
         init() {
+            if (!Array.isArray(this.references)) this.references = [];
+            while (this.references.length < 3) {
+                this.references.push({ name: '', address: '', telephone_no: '' });
+            }
             this.normalizeMobileNumber();
             this.normalizePagibigIdNo();
             this.normalizePhilhealthNo();
@@ -579,7 +583,7 @@
                                         <div class="space-y-1"><x-input-label value="SSS NO." class="text-[9px] font-black text-gray-400" /><x-text-input class="w-full text-xs font-bold border-gray-100" name="personal[sss_no]" x-model="sss_no" @input="sss_no = formatSssNo($event.target.value)" placeholder="00-0000000-0" inputmode="numeric" maxlength="12" /></div>
                                         <div class="space-y-1"><x-input-label value="PhilSys No. (PSN)" class="text-[9px] font-black text-gray-400" /><x-text-input class="w-full text-xs font-bold border-gray-100" name="personal[philsys_no]" x-model="philsys_no" @input="philsys_no = formatPhilsysNo($event.target.value)" placeholder="0000-0000-0000-0000" inputmode="numeric" maxlength="19" /></div>
                                         <div class="space-y-1"><x-input-label value="TIN NO." class="text-[9px] font-black text-gray-400" /><x-text-input class="w-full text-xs font-bold border-gray-100" name="personal[tin_no]" x-model="tin_no" @input="tin_no = formatTinNo($event.target.value)" placeholder="000-000-000-000" inputmode="numeric" maxlength="15" /></div>
-                                            <div class="space-y-1"><x-input-label value="AGENCY EMPLOYEE NO." class="text-[9px] font-black text-gray-400" /><x-text-input class="w-full text-xs font-bold border-gray-100" name="personal[agency_employee_no]" :value="old('personal.agency_employee_no', $employee->pdsPersonal?->agency_employee_no)" /></div>
+                                            <div class="space-y-1"><x-input-label value="AGENCY EMPLOYEE NO." class="text-[9px] font-black text-gray-400" /><x-text-input placeholder="N/A" class="w-full text-xs font-bold border-gray-100" name="personal[agency_employee_no]" :value="old('personal.agency_employee_no', $employee->pdsPersonal?->agency_employee_no)" /></div>
                                         </div>
                                     </div>
                                 </div>
@@ -692,7 +696,7 @@
 
                                     <!-- 19-21 Contact -->
                                     <div class="pds-field-table pds-field-table-3 border-t border-slate-100 pt-4">
-                                        <div class="space-y-1"><x-input-label value="Telephone No." class="text-[9px] font-black text-gray-400" /><x-text-input class="w-full text-xs font-bold border-gray-100" name="personal[telephone_no]" :value="old('personal.telephone_no', $employee->pdsPersonal?->telephone_no)" /></div>
+                                        <div class="space-y-1"><x-input-label value="Telephone No." class="text-[9px] font-black text-gray-400" /><x-text-input placeholder="N/A" class="w-full text-xs font-bold border-gray-100" name="personal[telephone_no]" :value="old('personal.telephone_no', $employee->pdsPersonal?->telephone_no)" /></div>
                                         <div class="space-y-1">
                                             <x-input-label value="Mobile No." :required="true" class="text-[9px] font-black text-gray-400" />
                                             <input
@@ -728,14 +732,14 @@
                             </div>
 
                             <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
-                                <div class="space-y-1"><x-input-label value="Spouse Surname" class="text-[9px] font-black uppercase text-gray-400 tracking-[0.2em]" /><x-text-input class="block w-full text-sm font-bold border-gray-100" name="family[spouse_surname]" :value="$employee->pdsFamily?->spouse_surname" /></div>
-                                <div class="space-y-1"><x-input-label value="Spouse First Name" class="text-[9px] font-black uppercase text-gray-400 tracking-[0.2em]" /><x-text-input class="block w-full text-sm font-bold border-gray-100" name="family[spouse_firstname]" :value="$employee->pdsFamily?->spouse_firstname" /></div>
+                                <div class="space-y-1"><x-input-label value="Spouse Surname" class="text-[9px] font-black uppercase text-gray-400 tracking-[0.2em]" /><x-text-input placeholder="N/A" class="block w-full text-sm font-bold border-gray-100" name="family[spouse_surname]" :value="$employee->pdsFamily?->spouse_surname" /></div>
+                                <div class="space-y-1"><x-input-label value="Spouse First Name" class="text-[9px] font-black uppercase text-gray-400 tracking-[0.2em]" /><x-text-input placeholder="N/A" class="block w-full text-sm font-bold border-gray-100" name="family[spouse_firstname]" :value="$employee->pdsFamily?->spouse_firstname" /></div>
                                 <div class="space-y-1"><x-input-label value="Spouse Extension" class="text-[9px] font-black uppercase text-gray-400 tracking-[0.2em]" /><select name="family[spouse_extension]" class="block w-full rounded-xl border-gray-100 text-sm font-bold"><option value="">Select extension</option>@foreach($utilityOptionSets['name_extensions'] as $option)<option value="{{ $option->value }}" {{ old('family.spouse_extension', $employee->pdsFamily?->spouse_extension) == $option->value ? 'selected' : '' }}>{{ $option->label }}</option>@endforeach</select></div>
-                                <div class="space-y-1"><x-input-label value="Occupation" class="text-[9px] font-black uppercase text-gray-400 tracking-[0.2em]" /><x-text-input class="block w-full text-sm font-bold border-gray-100" name="family[spouse_occupation]" :value="$employee->pdsFamily?->spouse_occupation" /></div>
-                                <div class="space-y-1"><x-input-label value="Spouse Middle Name" /><x-text-input class="block w-full text-sm" name="family[spouse_middlename]" :value="old('family.spouse_middlename', $employee->pdsFamily?->spouse_middlename)" /></div>
-                                <div class="space-y-1"><x-input-label value="Spouse Employer / Business" /><x-text-input class="block w-full text-sm" name="family[spouse_employer]" :value="old('family.spouse_employer', $employee->pdsFamily?->spouse_employer)" /></div>
-                                <div class="space-y-1"><x-input-label value="Spouse Business Address" /><x-text-input class="block w-full text-sm" name="family[spouse_business_address]" :value="old('family.spouse_business_address', $employee->pdsFamily?->spouse_business_address)" /></div>
-                                <div class="space-y-1"><x-input-label value="Spouse Telephone No." /><x-text-input class="block w-full text-sm" name="family[spouse_telephone_no]" :value="old('family.spouse_telephone_no', $employee->pdsFamily?->spouse_telephone_no)" /></div>
+                                <div class="space-y-1"><x-input-label value="Occupation" class="text-[9px] font-black uppercase text-gray-400 tracking-[0.2em]" /><x-text-input placeholder="N/A" class="block w-full text-sm font-bold border-gray-100" name="family[spouse_occupation]" :value="$employee->pdsFamily?->spouse_occupation" /></div>
+                                <div class="space-y-1"><x-input-label value="Spouse Middle Name" /><x-text-input placeholder="N/A" class="block w-full text-sm" name="family[spouse_middlename]" :value="old('family.spouse_middlename', $employee->pdsFamily?->spouse_middlename)" /></div>
+                                <div class="space-y-1"><x-input-label value="Spouse Employer / Business" /><x-text-input placeholder="N/A" class="block w-full text-sm" name="family[spouse_employer]" :value="old('family.spouse_employer', $employee->pdsFamily?->spouse_employer)" /></div>
+                                <div class="space-y-1"><x-input-label value="Spouse Business Address" /><x-text-input placeholder="N/A" class="block w-full text-sm" name="family[spouse_business_address]" :value="old('family.spouse_business_address', $employee->pdsFamily?->spouse_business_address)" /></div>
+                                <div class="space-y-1"><x-input-label value="Spouse Telephone No." /><x-text-input placeholder="N/A" class="block w-full text-sm" name="family[spouse_telephone_no]" :value="old('family.spouse_telephone_no', $employee->pdsFamily?->spouse_telephone_no)" /></div>
                             </div>
 
                             <!-- Dynamic Children Rows -->
@@ -787,15 +791,15 @@
                             </div>
                             <div class="overflow-x-auto border-b border-slate-100">
                                 <table class="pds-repeat-table pds-education-table w-full table-fixed text-xs" style="min-width: 1100px">
-                                    <colgroup><col style="width:145px"><col><col style="width:190px"><col style="width:90px"><col style="width:90px"><col style="width:110px"><col style="width:160px"><col style="width:28px"></colgroup>
+                                    <colgroup><col style="width:145px"><col><col style="width:190px"><col style="width:105px"><col style="width:105px"><col style="width:130px"><col style="width:160px"><col style="width:28px"></colgroup>
                                     <thead>
                                         <tr class="text-left text-[9px] font-black uppercase text-gray-400 bg-gray-50">
                                             <th class="px-2 py-3 border-r border-gray-50">Level <span class="text-red-500 font-bold ml-0.5">*</span></th>
                                             <th class="px-2 py-3 border-r border-gray-50">School Name <span class="text-red-500 font-bold ml-0.5">*</span></th>
                                             <th class="px-2 py-3 border-r border-gray-50">Course <span class="text-red-500 font-bold ml-0.5">*</span></th>
-                                            <th class="px-2 py-3 border-r border-gray-50">From</th>
-                                            <th class="px-2 py-3 border-r border-gray-50">To</th>
-                                            <th class="px-2 py-3 border-r border-gray-50">Year</th>
+                                            <th class="px-2 py-3 border-r border-gray-50" title="Period of Attendance: Start Year">From (Year)</th>
+                                            <th class="px-2 py-3 border-r border-gray-50" title="Period of Attendance: End Year">To (Year)</th>
+                                            <th class="px-2 py-3 border-r border-gray-50" title="Year Graduated">Year Graduated</th>
                                             <th class="px-2 py-3 border-r border-gray-50">Honors</th>
                                             <th class="px-2 py-3 w-8"></th>
                                         </tr>
@@ -806,10 +810,10 @@
                                                 <td class="p-0.5"><input type="hidden" :name="`education[${index}][highest_level]`" :value="edu.highest_level ?? ''"><select class="w-full text-[10px] font-bold border-transparent focus:border-indigo-100 bg-transparent px-2" x-model="edu.level" :name="`education[${index}][level]`"><option value="">Select</option>@foreach($utilityOptionSets['education_levels'] as $option)<option value="{{ $option->value }}">{{ $option->label }}</option>@endforeach</select></td>
                                                 <td class="p-0.5"><x-text-input class="w-full text-[10px] font-bold border-transparent focus:border-indigo-100 bg-transparent px-2" x-model="edu.school_name" ::name="`education[${index}][school_name]`" /></td>
                                                 <td class="p-0.5"><x-text-input class="w-full text-[10px] font-bold border-transparent focus:border-indigo-100 bg-transparent px-2" x-model="edu.course" ::name="`education[${index}][course]`" /></td>
-                                                <td class="p-0.5"><x-text-input class="w-full text-[10px] font-bold border-transparent focus:border-indigo-100 bg-transparent px-2" x-model="edu.period_from" ::name="`education[${index}][period_from]`" /></td>
-                                                <td class="p-0.5"><x-text-input class="w-full text-[10px] font-bold border-transparent focus:border-indigo-100 bg-transparent px-2" x-model="edu.period_to" ::name="`education[${index}][period_to]`" /></td>
-                                                <td class="p-0.5"><select class="w-full text-[10px] font-bold border-transparent focus:border-indigo-100 bg-transparent px-2" x-model="edu.year_graduated" :name="`education[${index}][year_graduated]`"><option value="">Year</option>@foreach($yearOptions as $year)<option value="{{ $year }}">{{ $year }}</option>@endforeach</select></td>
-                                                <td class="p-0.5"><x-text-input class="w-full text-[10px] font-bold border-transparent focus:border-indigo-100 bg-transparent px-2" x-model="edu.honors" ::name="`education[${index}][honors]`" /></td>
+                                                <td class="p-0.5"><x-text-input placeholder="e.g. 2018" class="w-full text-[10px] font-bold border-transparent focus:border-indigo-100 bg-transparent px-2" x-model="edu.period_from" ::name="`education[${index}][period_from]`" /></td>
+                                                <td class="p-0.5"><x-text-input placeholder="e.g. 2022" class="w-full text-[10px] font-bold border-transparent focus:border-indigo-100 bg-transparent px-2" x-model="edu.period_to" ::name="`education[${index}][period_to]`" /></td>
+                                                <td class="p-0.5"><select class="w-full text-[10px] font-bold border-transparent focus:border-indigo-100 bg-transparent px-2" x-model="edu.year_graduated" :name="`education[${index}][year_graduated]`"><option value="">Year Graduated</option>@foreach($yearOptions as $year)<option value="{{ $year }}">{{ $year }}</option>@endforeach</select></td>
+                                                <td class="p-0.5"><x-text-input placeholder="N/A" class="w-full text-[10px] font-bold border-transparent focus:border-indigo-100 bg-transparent px-2" x-model="edu.honors" ::name="`education[${index}][honors]`" /></td>
                                                 <td class="p-0.5 text-center"><button type="button" @click="education.splice(index, 1)" class="text-red-400 hover:text-red-600">&times;</button></td>
                                             </tr>
                                         </template>
@@ -850,7 +854,7 @@
                                         <template x-for="(eli, index) in eligibility" :key="rowKey(eli)">
                                             <tr>
                                                 <td class="p-1"><input type="hidden" :name="`eligibility[${index}][place_of_exam]`" :value="eli.place_of_exam ?? ''"><input type="hidden" :name="`eligibility[${index}][license_number]`" :value="eli.license_number ?? ''"><input type="hidden" :name="`eligibility[${index}][license_validity]`" :value="eli.license_validity ?? ''"><select class="w-full text-[10px] font-bold border-transparent px-3" x-model="eli.title" :name="`eligibility[${index}][title]`"><option value="">Select</option>@foreach($utilityOptionSets['eligibility_titles'] as $option)<option value="{{ $option->value }}">{{ $option->label }}</option>@endforeach</select></td>
-                                                <td class="p-1"><x-text-input class="w-full text-[10px] font-bold border-transparent px-3" x-model="eli.rating" ::name="`eligibility[${index}][rating]`" /></td>
+                                                <td class="p-1"><x-text-input placeholder="N/A" class="w-full text-[10px] font-bold border-transparent px-3" x-model="eli.rating" ::name="`eligibility[${index}][rating]`" /></td>
                                                 <td class="p-1"><x-text-input type="date" max="{{ now('Asia/Manila')->endOfYear()->toDateString() }}" class="w-full text-[10px] font-bold border-transparent px-3" x-model="eli.date_of_exam" ::name="`eligibility[${index}][date_of_exam]`" /></td>
                                                 <td class="p-1 text-center"><button type="button" @click="eligibility.splice(index, 1)" class="text-red-400 hover:text-red-600">&times;</button></td>
                                             </tr>
@@ -942,11 +946,11 @@
                                     <tbody class="divide-y divide-gray-50 font-bold">
                                         <template x-for="(vol, index) in voluntary" :key="rowKey(vol)">
                                             <tr>
-                                                <td class="p-1"><x-text-input class="w-full text-[10px] font-bold border-transparent px-3" x-model="vol.organization_name" ::name="`voluntary[${index}][organization_name]`" /></td>
+                                                <td class="p-1"><x-text-input placeholder="N/A" class="w-full text-[10px] font-bold border-transparent px-3" x-model="vol.organization_name" ::name="`voluntary[${index}][organization_name]`" /></td>
                                                 <td class="p-1"><x-text-input type="date" max="{{ now('Asia/Manila')->endOfYear()->toDateString() }}" class="w-full text-[10px] font-bold border-transparent px-3" x-model="vol.date_from" ::name="`voluntary[${index}][date_from]`" /></td>
                                                 <td class="p-1"><x-text-input type="date" max="{{ now('Asia/Manila')->endOfYear()->toDateString() }}" class="w-full text-[10px] font-bold border-transparent px-3" x-model="vol.date_to" ::name="`voluntary[${index}][date_to]`" /></td>
                                                 <td class="p-1"><x-text-input type="number" class="w-full text-[10px] font-bold border-transparent px-3" x-model="vol.number_of_hours" ::name="`voluntary[${index}][number_of_hours]`" /></td>
-                                                <td class="p-1"><x-text-input class="w-full text-[10px] font-bold border-transparent px-3" x-model="vol.position" ::name="`voluntary[${index}][position]`" /></td>
+                                                <td class="p-1"><x-text-input placeholder="N/A" class="w-full text-[10px] font-bold border-transparent px-3" x-model="vol.position" ::name="`voluntary[${index}][position]`" /></td>
                                                 <td class="p-1 text-center"><button type="button" @click="voluntary.splice(index, 1)" class="text-red-400 hover:text-red-600">&times;</button></td>
                                             </tr>
                                         </template>
@@ -988,7 +992,7 @@
                                     <tbody class="divide-y divide-gray-50 font-bold">
                                         <template x-for="(t, index) in training" :key="rowKey(t)">
                                             <tr>
-                                                <td class="p-1"><input type="hidden" :name="`training[${index}][number_of_hours]`" :value="t.number_of_hours ?? ''"><input type="hidden" :name="`training[${index}][type]`" :value="t.type ?? ''"><input type="hidden" :name="`training[${index}][conducted_by]`" :value="t.conducted_by ?? ''"><x-text-input class="w-full text-[10px] font-bold border-transparent px-3" x-model="t.title" ::name="`training[${index}][title]`" /></td>
+                                                <td class="p-1"><input type="hidden" :name="`training[${index}][number_of_hours]`" :value="t.number_of_hours ?? ''"><input type="hidden" :name="`training[${index}][type]`" :value="t.type ?? ''"><input type="hidden" :name="`training[${index}][conducted_by]`" :value="t.conducted_by ?? ''"><x-text-input placeholder="N/A" class="w-full text-[10px] font-bold border-transparent px-3" x-model="t.title" ::name="`training[${index}][title]`" /></td>
                                                 <td class="p-1"><x-text-input type="date" max="{{ now('Asia/Manila')->endOfYear()->toDateString() }}" class="w-full text-[10px] font-bold border-transparent px-3" x-model="t.date_from" ::name="`training[${index}][date_from]`" /></td>
                                                 <td class="p-1"><x-text-input type="date" max="{{ now('Asia/Manila')->endOfYear()->toDateString() }}" class="w-full text-[10px] font-bold border-transparent px-3" x-model="t.date_to" ::name="`training[${index}][date_to]`" /></td>
                                                 <td class="p-1">
@@ -1038,7 +1042,7 @@
                                                         <option value="Membership">Membership in Association</option>
                                                     </select>
                                                 </td>
-                                                <td class="p-1"><x-text-input class="w-full text-[10px] font-bold border-transparent px-3" x-model="other.description" ::name="`others[${index}][description]`" /></td>
+                                                <td class="p-1"><x-text-input placeholder="N/A" class="w-full text-[10px] font-bold border-transparent px-3" x-model="other.description" ::name="`others[${index}][description]`" /></td>
                                                 <td class="p-1 text-center"><button type="button" @click="others.splice(index, 1)" class="text-red-400 hover:text-red-600">&times;</button></td>
                                             </tr>
                                         </template>
@@ -1062,16 +1066,16 @@
                                 <template x-for="(ref, index) in references" :key="index">
                                     <div class="space-y-3">
                                         <div class="space-y-1">
-                                            <x-input-label value="Name" :required="true" class="text-[9px] font-black uppercase text-gray-400 tracking-widest" />
-                                            <x-text-input class="w-full text-[10px] font-bold border-gray-50 focus:border-indigo-100" x-model="ref.name" ::name="`references[${index}][name]`" />
+                                            <x-input-label value="Name" class="text-[9px] font-black uppercase text-gray-400 tracking-widest" />
+                                            <x-text-input placeholder="N/A" class="w-full text-[10px] font-bold border-gray-50 focus:border-indigo-100" x-model="ref.name" ::name="`references[${index}][name]`" />
                                         </div>
                                         <div class="space-y-1">
-                                            <x-input-label value="Address" :required="true" class="text-[9px] font-black uppercase text-gray-400 tracking-widest" />
-                                            <x-text-input class="w-full text-[10px] font-bold border-gray-50 focus:border-indigo-100" x-model="ref.address" ::name="`references[${index}][address]`" />
+                                            <x-input-label value="Address" class="text-[9px] font-black uppercase text-gray-400 tracking-widest" />
+                                            <x-text-input placeholder="N/A" class="w-full text-[10px] font-bold border-gray-50 focus:border-indigo-100" x-model="ref.address" ::name="`references[${index}][address]`" />
                                         </div>
                                         <div class="space-y-1">
-                                            <x-input-label value="Telephone" :required="true" class="text-[9px] font-black uppercase text-gray-400 tracking-widest" />
-                                            <x-text-input class="w-full text-[10px] font-bold border-gray-50 focus:border-indigo-100" x-model="ref.telephone_no" ::name="`references[${index}][telephone_no]`" />
+                                            <x-input-label value="Telephone" class="text-[9px] font-black uppercase text-gray-400 tracking-widest" />
+                                            <x-text-input placeholder="N/A" class="w-full text-[10px] font-bold border-gray-50 focus:border-indigo-100" x-model="ref.telephone_no" ::name="`references[${index}][telephone_no]`" />
                                         </div>
                                     </div>
                                 </template>
