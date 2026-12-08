@@ -188,11 +188,15 @@
                                             ];
                                             $approvedCount = collect($stages)->where('status', 'approved')->count();
                                             $hasRejected = collect($stages)->contains(fn($stage) => $stage['status'] === 'rejected');
+                                            /* Temporarily disabled: keep expired leaves displaying as "Pending" until expired status is re-enabled.
                                             $rawStatus = strtolower((string) $leaf->status);
                                             $filterStatus = in_array($rawStatus, ['cancelled', 'expired'], true)
                                                 ? $rawStatus
                                                 : ($hasRejected ? 'rejected' : ($approvedCount === 3 ? 'approved' : 'pending'));
                                             $displayStatus = ucfirst($filterStatus);
+                                            */
+                                            $displayStatus = $leaf->status === 'cancelled' ? 'Cancelled' : ($hasRejected ? 'Rejected' : ($approvedCount === 3 ? 'Approved' : 'Pending'));
+                                            $filterStatus = $leaf->status === 'cancelled' ? 'cancelled' : ($hasRejected ? 'rejected' : ($approvedCount === 3 ? 'approved' : 'pending'));
                                             $leaveTypeName = Str::of($leaf->leaveType?->name ?? '')
                                                 ->replaceMatches('/\s+Leave\b/i', '')
                                                 ->replaceMatches('/\s*\/\s*/', '/ ')
@@ -260,7 +264,7 @@
                                                 </div>
                                             </td>
                                             <td class="px-2 py-3 text-center align-middle">
-                                                <span class="inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase {{ $filterStatus === 'approved' ? 'border-green-100 bg-green-50 text-green-700' : ($filterStatus === 'rejected' ? 'border-red-100 bg-red-50 text-red-700' : (in_array($filterStatus, ['cancelled', 'expired'], true) ? 'border-slate-200 bg-slate-100 text-slate-600' : 'border-orange-100 bg-orange-50 text-orange-700')) }}">
+                                                <span class="inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase {{ $filterStatus === 'approved' ? 'border-green-100 bg-green-50 text-green-700' : ($filterStatus === 'rejected' ? 'border-red-100 bg-red-50 text-red-700' : ($filterStatus === 'cancelled' ? 'border-gray-100 bg-gray-50 text-gray-600' : 'border-orange-100 bg-orange-50 text-orange-700')) }}">
                                                     {{ $displayStatus }}
                                                 </span>
                                             </td>

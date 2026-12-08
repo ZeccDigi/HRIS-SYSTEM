@@ -28,16 +28,20 @@
                 fn ($stage) => $stage['status'] === 'rejected'
             );
 
+        /* Temporarily disabled: keep pending leaves displaying as "To Review" until expired status is re-enabled.
         $displayStatus = match (strtolower((string) $leaf->status)) {
             'expired' => 'expired',
             'cancelled' => 'cancelled',
             default => $hasRejected ? 'rejected' : ($approvedCount === 3 ? 'approved' : 'pending'),
         };
+        */
+        $displayStatus = $hasRejected
+            ? 'rejected'
+            : ($approvedCount === 3 ? 'approved' : 'pending');
 
         $statusClass = match ($displayStatus) {
             'approved' => 'bg-green-500 text-white',
             'rejected' => 'bg-red-500 text-white',
-            'expired', 'cancelled' => 'border border-slate-200 bg-slate-100 text-slate-600',
             default => 'border border-orange-100 bg-orange-50 text-orange-700',
         };
 

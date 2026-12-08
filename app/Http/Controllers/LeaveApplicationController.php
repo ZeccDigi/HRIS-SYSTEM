@@ -158,16 +158,10 @@ class LeaveApplicationController extends Controller
         $query = LeaveRequest::where('status', 'pending')
             ->with(['employee', 'leaveType']);
 
-        if ($role === 'admin') {
-            // Admin can view all pending leave applications across HR, Chief, and Regional Director
+        if (in_array($role, ['admin', 'hrstaff', 'regionaldirector'], true)) {
             return $query;
-        } elseif ($role === 'hrstaff') {
-            $query->where('hrstaff_status', 'pending');
         } elseif ($role === 'chief') {
-            $query->where('hrstaff_status', 'approved')->where('chief_status', 'pending');
             $this->scopeToChiefDivision($query);
-        } elseif ($role === 'regionaldirector') {
-            $query->where('hrstaff_status', 'approved')->where('chief_status', 'approved')->where('rd_status', 'pending');
         } else {
             $query->where('id', '<', 0);
         }

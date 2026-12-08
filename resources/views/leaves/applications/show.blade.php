@@ -246,13 +246,8 @@
                                     {{ __('Review Action Unavailable') }}
                                 </h3>
 
-                                @php($rawLeaveStatus = strtolower((string) $leaveApplication->status))
                                 <p class="mt-2 max-w-2xl text-sm leading-6 text-gray-500">
-                                    @if($rawLeaveStatus === 'expired')
-                                        {{ __('This application has expired because its covered leave dates have already passed without final approval.') }}
-                                    @elseif($rawLeaveStatus === 'cancelled')
-                                        {{ __('This application has been cancelled.') }}
-                                    @elseif($waitingMessage)
+                                    @if($waitingMessage)
                                         {{ $waitingMessage }}
                                     @else
                                         {{ __('This application has already been processed or is currently assigned to another approval stage.') }}
@@ -262,20 +257,8 @@
                         </div>
 
                         <div class="inline-flex shrink-0 items-center gap-2 rounded-full px-3 py-2
-                            {{ in_array($rawLeaveStatus, ['expired', 'cancelled'], true) ? 'bg-slate-100' : ($waitingMessage ? 'bg-yellow-50' : 'bg-green-50') }}">
-                            @if($rawLeaveStatus === 'expired')
-                                <span class="h-2.5 w-2.5 rounded-full bg-slate-400"></span>
-
-                                <span class="text-[10px] font-black uppercase tracking-widest text-slate-600">
-                                    {{ __('Expired') }}
-                                </span>
-                            @elseif($rawLeaveStatus === 'cancelled')
-                                <span class="h-2.5 w-2.5 rounded-full bg-slate-400"></span>
-
-                                <span class="text-[10px] font-black uppercase tracking-widest text-slate-600">
-                                    {{ __('Cancelled') }}
-                                </span>
-                            @elseif($waitingMessage)
+                            {{ $waitingMessage ? 'bg-yellow-50' : 'bg-green-50' }}">
+                            @if($waitingMessage)
                                 <span class="h-2.5 w-2.5 animate-pulse rounded-full bg-yellow-400"></span>
 
                                 <span class="text-[10px] font-black uppercase tracking-widest text-yellow-600">
