@@ -742,6 +742,18 @@
                                 <div class="space-y-1"><x-input-label value="Spouse Telephone No." /><x-text-input placeholder="N/A" class="block w-full text-sm" name="family[spouse_telephone_no]" :value="old('family.spouse_telephone_no', $employee->pdsFamily?->spouse_telephone_no)" /></div>
                             </div>
 
+                            <!-- Father & Mother -->
+                            <div class="mt-6 grid grid-cols-1 md:grid-cols-4 gap-6 border-t border-slate-100 pt-5">
+                                <div class="space-y-1"><x-input-label value="Father's Surname" class="text-[9px] font-black uppercase text-gray-400 tracking-[0.2em]" /><x-text-input placeholder="N/A" class="block w-full text-sm font-bold border-gray-100" name="family[father_surname]" :value="old('family.father_surname', $employee->pdsFamily?->father_surname)" /></div>
+                                <div class="space-y-1"><x-input-label value="Father's First Name" class="text-[9px] font-black uppercase text-gray-400 tracking-[0.2em]" /><x-text-input placeholder="N/A" class="block w-full text-sm font-bold border-gray-100" name="family[father_firstname]" :value="old('family.father_firstname', $employee->pdsFamily?->father_firstname)" /></div>
+                                <div class="space-y-1"><x-input-label value="Father's Middle Name" class="text-[9px] font-black uppercase text-gray-400 tracking-[0.2em]" /><x-text-input placeholder="N/A" class="block w-full text-sm font-bold border-gray-100" name="family[father_middlename]" :value="old('family.father_middlename', $employee->pdsFamily?->father_middlename)" /></div>
+                                <div class="space-y-1"><x-input-label value="Father's Extension" class="text-[9px] font-black uppercase text-gray-400 tracking-[0.2em]" /><select name="family[father_extension]" class="block w-full rounded-xl border-gray-100 text-sm font-bold"><option value="">Select extension</option>@foreach($utilityOptionSets['name_extensions'] as $option)<option value="{{ $option->value }}" {{ old('family.father_extension', $employee->pdsFamily?->father_extension) == $option->value ? 'selected' : '' }}>{{ $option->label }}</option>@endforeach</select></div>
+
+                                <div class="space-y-1"><x-input-label value="Mother's Maiden Surname" class="text-[9px] font-black uppercase text-gray-400 tracking-[0.2em]" /><x-text-input placeholder="N/A" class="block w-full text-sm font-bold border-gray-100" name="family[mother_maiden_surname]" :value="old('family.mother_maiden_surname', $employee->pdsFamily?->mother_maiden_surname)" /></div>
+                                <div class="space-y-1"><x-input-label value="Mother's First Name" class="text-[9px] font-black uppercase text-gray-400 tracking-[0.2em]" /><x-text-input placeholder="N/A" class="block w-full text-sm font-bold border-gray-100" name="family[mother_firstname]" :value="old('family.mother_firstname', $employee->pdsFamily?->mother_firstname)" /></div>
+                                <div class="space-y-1"><x-input-label value="Mother's Middle Name" class="text-[9px] font-black uppercase text-gray-400 tracking-[0.2em]" /><x-text-input placeholder="N/A" class="block w-full text-sm font-bold border-gray-100" name="family[mother_middlename]" :value="old('family.mother_middlename', $employee->pdsFamily?->mother_middlename)" /></div>
+                            </div>
+
                             <!-- Dynamic Children Rows -->
                             <div class="mt-7 border-t border-slate-100 pt-5">
                                 <div class="flex justify-between items-center mb-4">

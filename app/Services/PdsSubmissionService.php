@@ -24,6 +24,16 @@ class PdsSubmissionService
     ];
     public const SECTIONS = ['personal'=>'Personal Information','family'=>'Family Background','children'=>'Family Background','education'=>'Educational Background','eligibility'=>'Civil Service Eligibility','work_experience'=>'Work Experience','voluntary'=>'Voluntary Work','training'=>'Training','others'=>'Other Information','references'=>'References','questionnaire'=>'References','gov_id'=>'References'];
     public const OPTIONAL_LISTS = ['children','eligibility','work_experience','voluntary','training','others','references'];
+    public const DUPLICATE_KEYS = [
+        'children' => ['fullname', 'date_of_birth'],
+        'education' => ['level', 'school_name', 'course', 'period_from', 'period_to', 'year_graduated'],
+        'eligibility' => ['title', 'rating', 'date_of_exam'],
+        'work_experience' => ['position_title', 'company', 'date_from', 'date_to'],
+        'voluntary' => ['organization_name', 'date_from', 'date_to', 'position'],
+        'training' => ['title', 'date_from', 'date_to'],
+        'others' => ['type', 'description'],
+        'references' => ['name', 'address', 'telephone_no'],
+    ];
     public const QUESTIONS = ['q34_a','q34_b','q35_a','q35_b','q36','q37','q38_a','q38_b','q39','q40_a','q40_b','q40_c'];
     public const ESSENTIAL = ['personal.surname','personal.firstname','personal.date_of_birth','personal.place_of_birth','personal.sex','personal.civil_status','personal.height_m','personal.weight_kg','personal.blood_type','personal.citizenship','personal.res_region','personal.res_province','personal.res_city','personal.res_barangay','personal.res_zip_code','personal.perm_region','personal.perm_province','personal.perm_city','personal.perm_barangay','personal.perm_zip_code','personal.mobile_no','personal.email_address','gov_id.id_type','gov_id.id_no','gov_id.date_place_issuance'];
 
@@ -86,14 +96,36 @@ class PdsSubmissionService
         foreach (['children','education','eligibility','work_experience','voluntary','training','others','references'] as $prefix) {
             if (in_array($prefix, $na, true)) { $request->merge([$prefix=>[]]); continue; }
             $rows = $request->input($prefix, []);
-            if (!is_array($rows) || count($rows) < ($prefix === 'references' ? 3 : 1)) {
-                $errors[$prefix] = self::SECTIONS[$prefix].': '.($prefix === 'references' ? 'Enter three complete references.' : 'Complete at least one record'.(in_array($prefix, self::OPTIONAL_LISTS, true) ? ' or select Not applicable.' : '.'));
+            if ($prefix === 'references') {
+                $rows = array_values(array_filter(is_array($rows) ? $rows : [], fn ($row) => collect($row)->only(self::FIELDS['references'])->contains(fn ($value) => is_scalar($value) && filled($value) && !in_array(strtoupper(trim((string)$value)), ['NA','N/A'], true))));
+                $request->merge(['references' => $rows]);
+                if ($rows === []) {
+                    continue;
+                }
+            } elseif (!is_array($rows) || count($rows) < 1) {
+                $errors[$prefix] = self::SECTIONS[$prefix].': Complete at least one record'.(in_array($prefix, self::OPTIONAL_LISTS, true) ? ' or select Not applicable.' : '.');
                 continue;
             }
-            foreach ($rows as $index=>$row) foreach (self::FIELDS[$prefix] as $field) {
-                $key = "$prefix.$index.$field";
-                $allowNa = in_array($key, $allowed, true);
-                $require($key, self::SECTIONS[$prefix].' row '.($index+1).': '.str_replace('_',' ',$field), $allowNa);
+            $seenSignatures = [];
+            $keyFields = self::DUPLICATE_KEYS[$prefix] ?? [];
+            foreach ($rows as $index=>$row) {
+                foreach (self::FIELDS[$prefix] as $field) {
+                    $key = "$prefix.$index.$field";
+                    $allowNa = in_array($key, $allowed, true) || $prefix === 'references';
+                    $require($key, self::SECTIONS[$prefix].' row '.($index+1).': '.str_replace('_',' ',$field), $allowNa);
+                }
+                if ($keyFields !== [] && is_array($row)) {
+                    $parts = array_map(fn ($f) => strtolower(trim((string) ($row[$f] ?? ''))), $keyFields);
+                    $hasNonEmpty = collect($parts)->contains(fn ($v) => $v !== '' && !in_array($v, ['na', 'n/a'], true));
+                    if ($hasNonEmpty) {
+                        $sig = implode('|', $parts);
+                        if (isset($seenSignatures[$sig])) {
+                            $errors["$prefix.$index"] = self::SECTIONS[$prefix].' row '.($index + 1).': duplicate record matches row '.$seenSignatures[$sig].'.';
+                        } else {
+                            $seenSignatures[$sig] = $index + 1;
+                        }
+                    }
+                }
             }
         }
         $details = ['q34_details'=>['q34_a','q34_b'],'q35_details'=>['q35_a'],'q35_date_filed'=>['q35_b'],'q35_status'=>['q35_b'],'q36_details'=>['q36'],'q37_details'=>['q37'],'q38_a_details'=>['q38_a'],'q38_b_details'=>['q38_b'],'q39_details'=>['q39'],'q40_a_details'=>['q40_a'],'q40_b_details'=>['q40_b'],'q40_c_details'=>['q40_c']];
