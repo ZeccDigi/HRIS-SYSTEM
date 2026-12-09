@@ -461,18 +461,7 @@ class PdsController extends Controller
         $employee = $snapshots->draftForYear($employee, $selectedYear);
         $baseline = $snapshots->employeeForYear($employee, $selectedYear);
         $changedFieldsBySection = $this->changedFieldsBySection($baseline, $request);
-        foreach (\App\Services\PdsSubmissionService::SECTIONS as $prefix => $section) {
-            $oldNa = array_values(array_filter($baseline->pds_na_fields ?? [], fn ($key) => $key === $prefix || str_starts_with($key, $prefix.'.')));
-            $newNa = array_values(array_filter($naFields, fn ($key) => $key === $prefix || str_starts_with($key, $prefix.'.')));
-            foreach ($newNa as $key) {
-                $parts = explode('.', $key); $relation = \App\Services\PdsSubmissionService::RELATIONS[array_shift($parts)] ?? null;
-                if ($relation && $parts && in_array(strtoupper(trim((string)data_get($baseline, $relation.'.'.implode('.', $parts)))), ['NA','N/A'], true)) $oldNa[] = $key;
-            }
-            $oldNa = array_values(array_unique($oldNa));
-            sort($oldNa); sort($newNa);
-            if ($oldNa !== $newNa) $changedFieldsBySection[$section][] = '_not_applicable';
-        }
-        if (!$request->hasFile('pds_photo') && \App\Services\PdsSubmissionService::filesDiffer('public_uploads', $baseline->profile_picture, $employee->profile_picture)) $changedFieldsBySection['Personal Information'][] = 'pds_photo';
+        if (!$request->hasFile('pds_photo') && \App\Services\PdsSubmissionService::filesDiffer('public_uploads', $baseline->profile_picture, $employee->profile_picture)) $changedFieldsBySection['References'][] = 'pds_photo';
         if (!$request->hasFile('pds_signature') && \App\Services\PdsSubmissionService::filesDiffer('signatures', $baseline->pdsGovId?->signature_path ?? $baseline->e_signature_path, $employee->pdsGovId?->signature_path ?? $employee->e_signature_path)) $changedFieldsBySection['References'][] = 'gov_id.signature_path';
         foreach ($changedFieldsBySection as $section => &$fields) {
             if (!$fields && !$employee->pdsSectionReviews->contains('section_name', $section)) $fields = ['_initial_submission'];
@@ -660,7 +649,8 @@ class PdsController extends Controller
             ),
             'declaration' => array_merge(
                 $this->labelsForChangedFields($reviews->get('References')?->changed_fields ?? [], $this->questionnaireFieldLabels(), 'questionnaire.'),
-                $this->labelsForChangedFields($reviews->get('References')?->changed_fields ?? [], $this->governmentIdFieldLabels(), 'gov_id.')
+                $this->labelsForChangedFields($reviews->get('References')?->changed_fields ?? [], $this->governmentIdFieldLabels(), 'gov_id.'),
+                in_array('pds_photo', $reviews->get('References')?->changed_fields ?? [], true) ? ['Official photo'] : []
             ),
         ];
     }
@@ -668,10 +658,7 @@ class PdsController extends Controller
     private function changedFieldsBySection(Employee $employee, Request $request): array
     {
         return [
-            'Personal Information' => array_merge(
-                $this->changedKeysFromInput($employee->pdsPersonal, $request->input('personal', []), array_keys($this->personalFieldLabels())),
-                $this->pdsFileChanged($request, 'pds_photo', 'public_uploads', $employee->profile_picture) ? ['pds_photo'] : []
-            ),
+            'Personal Information' => $this->changedKeysFromInput($employee->pdsPersonal, $request->input('personal', []), array_keys($this->personalFieldLabels())),
             'Family Background' => array_merge(
                 $this->changedKeysFromInput($employee->pdsFamily, $request->input('family', []), array_keys($this->familyFieldLabels())),
                 $this->changedKeysFromRows($employee->pdsChildren, $request->input('children', []), array_keys($this->childFieldLabels()), 'children')
@@ -686,6 +673,7 @@ class PdsController extends Controller
                 $this->changedKeysFromRows($employee->pdsReferences, $request->input('references', []), array_keys($this->referenceFieldLabels()), 'references'),
                 $this->changedKeysFromInput($employee->pdsQuestionnaire, $request->input('questionnaire', []), array_keys($this->questionnaireFieldLabels()), 'questionnaire'),
                 $this->changedKeysFromInput($employee->pdsGovId, $request->input('gov_id', []), array_keys($this->governmentIdFieldLabels()), 'gov_id'),
+                $this->pdsFileChanged($request, 'pds_photo', 'public_uploads', $employee->profile_picture) ? ['pds_photo'] : [],
                 $this->pdsFileChanged($request, 'pds_signature', 'signatures', $employee->pdsGovId?->signature_path ?? $employee->e_signature_path) ? ['gov_id.signature_path'] : []
             ),
         ];
@@ -767,8 +755,24 @@ class PdsController extends Controller
 
         $review = $employee->pdsSectionReviews()->firstOrNew(['section_name' => $sectionName]);
         if (empty($changedFields)) {
-            if ($review->exists && in_array($review->status, ['pending', 'rejected'], true)) {
-                $review->update(['status' => 'approved', 'changed_fields' => [], 'remarks' => null, 'reviewed_by_id' => null]);
+            if (! $review->exists) {
+                return;
+            }
+            $hasActiveRemark = \App\Support\ApproverRemark::visible($review->remarks) !== null;
+            if ($review->status === 'rejected') {
+                if (! empty($review->changed_fields)) {
+                    $review->update(['status' => 'pending', 'changed_fields' => [], 'reviewed_by_id' => null]);
+                }
+                return;
+            }
+            if ($review->status === 'pending') {
+                if ($hasActiveRemark) {
+                    if (! empty($review->changed_fields)) {
+                        $review->update(['changed_fields' => []]);
+                    }
+                    return;
+                }
+                $review->update(['status' => 'approved', 'changed_fields' => [], 'reviewed_by_id' => null]);
             }
             return;
         }
@@ -776,7 +780,6 @@ class PdsController extends Controller
         $review->status = 'pending';
         $review->changed_fields = array_values(array_unique($changedFields));
         $review->reviewed_by_id = null;
-        $review->remarks = null;
         $review->save();
     }
 
@@ -841,12 +844,17 @@ class PdsController extends Controller
         }
 
         foreach ($reviews->get('References')?->changed_fields ?? [] as $field) {
-            if (str_starts_with($field, 'references.')) {
+            if ($field === 'pds_photo') {
+                $inputNames[] = 'pds_photo';
+            } elseif (str_starts_with($field, 'references.')) {
                 $inputNames[] = $this->inputNameFromDottedField($field, 'references');
             } elseif (str_starts_with($field, 'questionnaire.')) {
                 $inputNames[] = 'questionnaire['.substr($field, strlen('questionnaire.')).']';
             } elseif (str_starts_with($field, 'gov_id.')) {
                 $inputNames[] = 'gov_id['.substr($field, strlen('gov_id.')).']';
+                if ($field === 'gov_id.signature_path') {
+                    $inputNames[] = 'pds_signature';
+                }
             }
         }
 

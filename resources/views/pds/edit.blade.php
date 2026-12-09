@@ -31,7 +31,7 @@
             } elseif (isset($pdsSectionTabs[$review->section_name])) $pdsChangedTabs[$pdsSectionTabs[$review->section_name]] = true;
         }
         $pdsTrainingFilesChanged = collect(range(0, max($employee->pdsTrainings->count(), $pdsApproved->pdsTrainings->count())))->contains(fn ($index) => \App\Services\PdsSubmissionService::filesDiffer('documents', $pdsApproved->pdsTrainings->values()->get($index)?->attachment_path, $employee->pdsTrainings->values()->get($index)?->attachment_path));
-        $pdsEditorConfig = ['schema'=>\App\Services\PdsSubmissionService::FIELDS, 'essential'=>\App\Services\PdsSubmissionService::ESSENTIAL, 'optionalLists'=>\App\Services\PdsSubmissionService::OPTIONAL_LISTS, 'approved'=>$pdsApprovedValues, 'approvedNa'=>$pdsApproved->pds_na_fields ?? [], 'na'=>old('pds_na', $employee->pds_na_fields ?? []), 'errors'=>$errors->keys(), 'pendingFields'=>$pdsReviewChangedInputNames, 'uploadTabs'=>array_values(array_filter([\App\Services\PdsSubmissionService::filesDiffer('public_uploads', $pdsApproved->profile_picture, $employee->profile_picture) ? 'personal' : null, \App\Services\PdsSubmissionService::filesDiffer('signatures', $pdsApproved->pdsGovId?->signature_path ?? $pdsApproved->e_signature_path, $employee->pdsGovId?->signature_path ?? $employee->e_signature_path) ? 'declaration' : null, $pdsTrainingFilesChanged ? 'training' : null]))];
+        $pdsEditorConfig = ['schema'=>\App\Services\PdsSubmissionService::FIELDS, 'essential'=>\App\Services\PdsSubmissionService::ESSENTIAL, 'optionalLists'=>\App\Services\PdsSubmissionService::OPTIONAL_LISTS, 'approved'=>$pdsApprovedValues, 'approvedNa'=>$pdsApproved->pds_na_fields ?? [], 'na'=>old('pds_na', $employee->pds_na_fields ?? []), 'errors'=>$errors->keys(), 'pendingFields'=>$pdsReviewChangedInputNames, 'uploadTabs'=>array_values(array_filter([\App\Services\PdsSubmissionService::filesDiffer('public_uploads', $pdsApproved->profile_picture, $employee->profile_picture) ? 'declaration' : null, \App\Services\PdsSubmissionService::filesDiffer('signatures', $pdsApproved->pdsGovId?->signature_path ?? $pdsApproved->e_signature_path, $employee->pdsGovId?->signature_path ?? $employee->e_signature_path) ? 'declaration' : null, $pdsTrainingFilesChanged ? 'training' : null]))];
 
     @endphp
 
@@ -143,6 +143,7 @@
             this.$nextTick(() => window.pdsEditor?.mount(this.$el, this));
         },
         tab: @js($initialTab),
+        historyModalOpen: false,
         editing: {{ !$isReadOnly && $errors->any() ? 'true' : 'false' }},
         salaryRates: @js(\App\Models\SalaryRate::where('is_active', true)->get(['year', 'salary_grade', 'salary_step', 'monthly_salary'])),
         salaryRateFor(w) { return this.salaryRates.find(r => String(r.year) === String(w.salary_schedule_year) && r.salary_grade === w.salary_grade && r.salary_step === w.salary_step); },
@@ -367,7 +368,7 @@
                         @endunless
                         @unless($isReadOnly)
                             @unless($isPdsArchived ?? false)
-                            <button type="button" :disabled="editing" @click="editing = true" class="inline-flex h-9 w-32 items-center justify-center gap-2 rounded-lg border border-indigo-100 bg-white px-4 text-xs font-black uppercase tracking-widest text-indigo-700 hover:bg-indigo-50 disabled:cursor-default disabled:opacity-50"><i class="fa-solid fa-pen" aria-hidden="true"></i> {{ __('Edit') }}</button>
+                            <button type="button" :disabled="editing" @click="editing = true" class="inline-flex h-9 w-32 items-center justify-center gap-2 rounded-lg border border-blue-300 bg-white px-4 text-xs font-black uppercase tracking-widest text-indigo-700 hover:bg-indigo-50 disabled:cursor-default disabled:opacity-50"><i class="fa-solid fa-pen" aria-hidden="true"></i> {{ __('Edit') }}</button>
                             @endunless
                         @endunless
                         {{--
@@ -381,8 +382,14 @@
                         <h2 class="text-xl font-bold text-slate-900">Personal Data Sheet</h2>
                         <p class="mt-2 text-sm font-medium text-slate-600">Complete your PDS, put N/A if not applicable.</p>
                     </div>
-                    <div class="text-xs sm:text-right">
+                    <div class="flex flex-wrap items-center gap-3 text-xs sm:justify-end">
                         @if($pdsCompletion['status'] === 'approved')<span class="font-semibold text-emerald-700">Complete — HR Approved</span>@endif
+                        <button type="button" @click="historyModalOpen = true" title="PDS Remarks History" aria-label="View PDS Remarks History" class="relative inline-flex h-9 w-9 items-center justify-center rounded-lg border border-slate-300 bg-white text-xs font-bold text-slate-700 shadow-2xs transition hover:border-blue-300 hover:bg-blue-50 hover:text-blue-800 print:hidden">
+                            <i class="fa-solid fa-clock-rotate-left text-sm" aria-hidden="true"></i>
+                            @if(($pdsRemarkHistory ?? collect())->isNotEmpty())
+                                <span class="absolute -right-1.5 -top-1.5 inline-flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-blue-800 px-1 text-[9px] font-black text-white">{{ $pdsRemarkHistory->count() }}</span>
+                            @endif
+                        </button>
                     </div>
                     @if($isPdsArchived ?? false)
                         <p class="mt-2 text-sm text-slate-600">This year’s PDS is archived. Contact HR to restore it.</p>
@@ -390,7 +397,7 @@
                 </div>
             </div>
 
-            <div class="pds-paper w-full bg-white">
+            <div class="pds-paper w-full min-w-0 overflow-hidden bg-white">
                 <div class="pds-official-header hidden border-b border-slate-200 px-6 py-5 text-center">
                     <p class="text-[10px] font-bold">CS Form No. 212</p>
                     <h1 class="text-2xl font-black tracking-widest text-black">PERSONAL DATA SHEET</h1>
@@ -460,14 +467,14 @@
                 @endif
 
                 @if(!($isReadOnly ?? false))
-                    <form id="pds-data-fields" action="{{ route('pds.update') }}" method="POST" novalidate @submit="if (!editing) $event.preventDefault()" class="pds-form-body px-2 pb-6 pt-4" enctype="multipart/form-data">
+                    <form id="pds-data-fields" action="{{ route('pds.update') }}" method="POST" novalidate @submit="if (!editing) $event.preventDefault()" class="pds-form-body min-w-0 px-4 pb-6 pt-4 sm:px-5" enctype="multipart/form-data">
                         @csrf
                         @method('PUT')
                         <input type="hidden" name="year" value="{{ $selectedYear }}">
-                        <fieldset :disabled="!editing" @disabled(!$errors->any()) class="min-w-0 border-0 p-0 m-0">
+                        <fieldset :disabled="!editing" @disabled(!$errors->any()) class="w-full min-w-0 max-w-full border-0 p-0 m-0">
                 @else
-                    <div id="pds-data-fields" class="pds-form-body px-2 pb-6 pt-4">
-                        <fieldset disabled class="min-w-0 border-0 p-0 m-0">
+                    <div id="pds-data-fields" class="pds-form-body min-w-0 px-4 pb-6 pt-4 sm:px-5">
+                        <fieldset disabled class="w-full min-w-0 max-w-full border-0 p-0 m-0">
                 @endif
 
                     <!-- Section I: Personal Information -->
@@ -760,7 +767,7 @@
                                     <h4 class="font-black text-gray-700 uppercase text-[10px] tracking-widest">Children</h4>
                                     <button type="button" @click="children.push({fullname: '', date_of_birth: ''})" class="text-[9px] font-black uppercase tracking-[0.1em] bg-white border border-indigo-200 text-indigo-700 px-3 py-1.5 rounded-lg hover:bg-indigo-50 transition">+ Add Child</button>
                                 </div>
-                                <div class="overflow-x-auto border-b border-slate-100">
+                                <div class="overflow-x-auto border-b border-slate-100 px-0.5 pb-3">
                                     <table class="pds-repeat-table pds-children-table w-full table-fixed text-xs" style="min-width: 620px">
                                     <colgroup><col><col style="width:160px"><col style="width:28px"></colgroup>
                                     <thead>
@@ -801,9 +808,9 @@
                                     <button type="button" @click="education.push({level: '', school_name: '', course: '', period_from: '', period_to: '', highest_level: '', year_graduated: '', honors: ''})" class="text-[9px] font-black uppercase tracking-[0.1em] bg-indigo-700 text-white px-3 py-1.5 rounded-lg hover:bg-indigo-800 transition">+ Add Row</button>
                                 </div>
                             </div>
-                            <div class="overflow-x-auto border-b border-slate-100">
-                                <table class="pds-repeat-table pds-education-table w-full table-fixed text-xs" style="min-width: 1100px">
-                                    <colgroup><col style="width:145px"><col><col style="width:190px"><col style="width:105px"><col style="width:105px"><col style="width:130px"><col style="width:160px"><col style="width:28px"></colgroup>
+                            <div class="overflow-x-auto border-b border-slate-100 px-0.5 pb-3">
+                                <table class="pds-repeat-table pds-education-table w-full table-fixed text-xs" style="min-width: 760px">
+                                    <colgroup><col style="width:13%"><col style="width:24%"><col style="width:20%"><col style="width:9%"><col style="width:9%"><col style="width:11%"><col style="width:14%"><col style="width:28px"></colgroup>
                                     <thead>
                                         <tr class="text-left text-[9px] font-black uppercase text-gray-400 bg-gray-50">
                                             <th class="px-2 py-3 border-r border-gray-50">Level <span class="text-red-500 font-bold ml-0.5">*</span></th>
@@ -819,14 +826,14 @@
                                     <tbody class="divide-y divide-gray-50 font-bold text-gray-800">
                                         <template x-for="(edu, index) in education" :key="rowKey(edu)">
                                             <tr>
-                                                <td class="p-0.5"><input type="hidden" :name="`education[${index}][highest_level]`" :value="edu.highest_level ?? ''"><select class="w-full text-[10px] font-bold border-transparent focus:border-indigo-100 bg-transparent px-2" x-model="edu.level" :name="`education[${index}][level]`"><option value="">Select</option>@foreach($utilityOptionSets['education_levels'] as $option)<option value="{{ $option->value }}">{{ $option->label }}</option>@endforeach</select></td>
-                                                <td class="p-0.5"><x-text-input class="w-full text-[10px] font-bold border-transparent focus:border-indigo-100 bg-transparent px-2" x-model="edu.school_name" ::name="`education[${index}][school_name]`" /></td>
-                                                <td class="p-0.5"><x-text-input class="w-full text-[10px] font-bold border-transparent focus:border-indigo-100 bg-transparent px-2" x-model="edu.course" ::name="`education[${index}][course]`" /></td>
-                                                <td class="p-0.5"><x-text-input placeholder="e.g. 2018" class="w-full text-[10px] font-bold border-transparent focus:border-indigo-100 bg-transparent px-2" x-model="edu.period_from" ::name="`education[${index}][period_from]`" /></td>
-                                                <td class="p-0.5"><x-text-input placeholder="e.g. 2022" class="w-full text-[10px] font-bold border-transparent focus:border-indigo-100 bg-transparent px-2" x-model="edu.period_to" ::name="`education[${index}][period_to]`" /></td>
-                                                <td class="p-0.5"><select class="w-full text-[10px] font-bold border-transparent focus:border-indigo-100 bg-transparent px-2" x-model="edu.year_graduated" :name="`education[${index}][year_graduated]`"><option value="">Year Graduated</option>@foreach($yearOptions as $year)<option value="{{ $year }}">{{ $year }}</option>@endforeach</select></td>
-                                                <td class="p-0.5"><x-text-input placeholder="N/A" class="w-full text-[10px] font-bold border-transparent focus:border-indigo-100 bg-transparent px-2" x-model="edu.honors" ::name="`education[${index}][honors]`" /></td>
-                                                <td class="p-0.5 text-center"><button type="button" @click="education.splice(index, 1)" class="text-red-400 hover:text-red-600">&times;</button></td>
+                                                <td class="p-1"><input type="hidden" :name="`education[${index}][highest_level]`" :value="edu.highest_level ?? ''"><select class="w-full text-[10px] font-bold border-transparent focus:border-indigo-100 bg-transparent px-2" x-model="edu.level" :name="`education[${index}][level]`"><option value="">Select</option>@foreach($utilityOptionSets['education_levels'] as $option)<option value="{{ $option->value }}">{{ $option->label }}</option>@endforeach</select></td>
+                                                <td class="p-1"><x-text-input class="w-full text-[10px] font-bold border-transparent focus:border-indigo-100 bg-transparent px-2" x-model="edu.school_name" ::name="`education[${index}][school_name]`" /></td>
+                                                <td class="p-1"><x-text-input class="w-full text-[10px] font-bold border-transparent focus:border-indigo-100 bg-transparent px-2" x-model="edu.course" ::name="`education[${index}][course]`" /></td>
+                                                <td class="p-1"><x-text-input placeholder="e.g. 2018" class="w-full text-[10px] font-bold border-transparent focus:border-indigo-100 bg-transparent px-2" x-model="edu.period_from" ::name="`education[${index}][period_from]`" /></td>
+                                                <td class="p-1"><x-text-input placeholder="e.g. 2022" class="w-full text-[10px] font-bold border-transparent focus:border-indigo-100 bg-transparent px-2" x-model="edu.period_to" ::name="`education[${index}][period_to]`" /></td>
+                                                <td class="p-1"><select class="w-full text-[10px] font-bold border-transparent focus:border-indigo-100 bg-transparent px-2" x-model="edu.year_graduated" :name="`education[${index}][year_graduated]`"><option value="">Select</option>@foreach($yearOptions as $year)<option value="{{ $year }}">{{ $year }}</option>@endforeach</select></td>
+                                                <td class="p-1"><x-text-input placeholder="N/A" class="w-full text-[10px] font-bold border-transparent focus:border-indigo-100 bg-transparent px-2" x-model="edu.honors" ::name="`education[${index}][honors]`" /></td>
+                                                <td class="p-1 text-center"><button type="button" @click="education.splice(index, 1)" class="text-red-400 hover:text-red-600">&times;</button></td>
                                             </tr>
                                         </template>
                                     </tbody>
@@ -851,7 +858,7 @@
                                     <button type="button" @click="eligibility.push({title: '', rating: '', date_of_exam: '', place_of_exam: '', license_number: '', license_validity: ''})" class="text-[9px] font-black uppercase tracking-[0.1em] bg-indigo-700 text-white px-3 py-1.5 rounded-lg hover:bg-indigo-800 transition">+ Add Eligibility</button>
                                 </div>
                             </div>
-                            <div class="overflow-x-auto border-b border-slate-100">
+                            <div class="overflow-x-auto border-b border-slate-100 px-0.5 pb-3">
                                 <table class="pds-repeat-table pds-eligibility-table w-full table-fixed text-xs" style="min-width: 600px">
                                     <colgroup><col><col style="width:130px"><col style="width:160px"><col style="width:28px"></colgroup>
                                     <thead>
@@ -893,9 +900,9 @@
                                     <button type="button" @click="work.push({date_from: '', date_to: '', position_title: '', company: '', monthly_salary: '', salary_grade: '', appointment_status: '', is_gov_service: 0})" class="text-[9px] font-black uppercase tracking-[0.1em] bg-indigo-700 text-white px-3 py-1.5 rounded-lg hover:bg-indigo-800 transition">+ Add Work</button>
                                 </div>
                             </div>
-                            <div class="overflow-x-auto border-b border-slate-100">
-                                <table class="pds-repeat-table pds-work-table w-full table-fixed text-xs" style="min-width: 1600px">
-                                    <colgroup><col style="width:145px"><col style="width:145px"><col><col style="width:220px"><col style="width:130px"><col style="width:100px"><col style="width:95px"><col style="width:110px"><col style="width:155px"><col style="width:100px"><col style="width:28px"></colgroup>
+                            <div class="overflow-x-auto border-b border-slate-100 px-0.5 pb-3">
+                                <table class="pds-repeat-table pds-work-table w-full table-fixed text-xs" style="min-width: 1220px">
+                                    <colgroup><col style="width:128px"><col style="width:128px"><col><col style="width:185px"><col style="width:120px"><col style="width:82px"><col style="width:76px"><col style="width:96px"><col style="width:132px"><col style="width:86px"><col style="width:28px"></colgroup>
                                     <thead>
                                         <tr class="text-left text-[9px] font-black uppercase text-gray-400 bg-gray-50">
                                             <th class="px-4 py-3">From <span class="text-red-500 font-bold ml-0.5">*</span></th>
@@ -942,9 +949,9 @@
                                 </div>
                                 <button type="button" @click="voluntary.push({organization_name: '', date_from: '', date_to: '', number_of_hours: '', position: ''})" class="text-[9px] font-black uppercase tracking-[0.1em] bg-indigo-700 text-white px-3 py-1.5 rounded-lg hover:bg-indigo-800 transition">+ Add Voluntary Work</button>
                             </div>
-                            <div class="overflow-x-auto border-b border-slate-100">
-                                <table class="pds-repeat-table pds-voluntary-table w-full table-fixed text-xs" style="min-width: 950px">
-                                    <colgroup><col><col style="width:145px"><col style="width:145px"><col style="width:90px"><col style="width:220px"><col style="width:28px"></colgroup>
+                            <div class="overflow-x-auto border-b border-slate-100 px-0.5 pb-3">
+                                <table class="pds-repeat-table pds-voluntary-table w-full table-fixed text-xs" style="min-width: 760px">
+                                    <colgroup><col><col style="width:132px"><col style="width:132px"><col style="width:80px"><col style="width:190px"><col style="width:28px"></colgroup>
                                     <thead>
                                         <tr class="text-left text-[9px] font-black uppercase text-gray-400 bg-gray-50">
                                             <th class="px-4 py-3">Organization <span class="text-red-500 font-bold ml-0.5">*</span></th>
@@ -988,9 +995,9 @@
                                     <button type="button" @click="training.push({title: '', date_from: '', date_to: '', number_of_hours: '', attachment_path: '', type: '', conducted_by: ''})" class="text-[9px] font-black uppercase tracking-[0.1em] bg-indigo-700 text-white px-3 py-1.5 rounded-lg hover:bg-indigo-800 transition">+ Add Training</button>
                                 </div>
                             </div>
-                            <div class="overflow-x-auto border-b border-slate-100">
-                                <table class="pds-repeat-table pds-training-table w-full table-fixed text-xs" style="min-width: 900px">
-                                    <colgroup><col><col style="width:145px"><col style="width:145px"><col style="width:230px"><col style="width:28px"></colgroup>
+                            <div class="overflow-x-auto border-b border-slate-100 px-0.5 pb-3">
+                                <table class="pds-repeat-table pds-training-table w-full table-fixed text-xs" style="min-width: 740px">
+                                    <colgroup><col><col style="width:132px"><col style="width:132px"><col style="width:210px"><col style="width:28px"></colgroup>
                                     <thead>
                                         <tr class="text-left text-[9px] font-black uppercase text-gray-400 bg-gray-50">
                                             <th class="px-4 py-3">Title of Program <span class="text-red-500 font-bold ml-0.5">*</span></th>
@@ -1034,7 +1041,7 @@
                                 </div>
                                 <button type="button" @click="others.push({type: 'Skill', description: ''})" class="text-[9px] font-black uppercase tracking-[0.1em] bg-indigo-700 text-white px-3 py-1.5 rounded-lg hover:bg-indigo-800 transition">+ Add Info</button>
                             </div>
-                            <div class="overflow-x-auto border-b border-slate-100">
+                            <div class="overflow-x-auto border-b border-slate-100 px-0.5 pb-3">
                                 <table class="pds-repeat-table pds-other-table w-full table-fixed text-xs" style="min-width: 680px">
                                     <colgroup><col style="width:240px"><col><col style="width:28px"></colgroup>
                                     <thead>
@@ -1127,7 +1134,7 @@
         $yearOptions = range(now()->year, 1950);
     @endphp
 
-                            <div class="overflow-x-auto border-b border-slate-100">
+                            <div class="overflow-x-auto border-b border-slate-100 px-0.5 pb-3">
                                 <table class="w-full text-xs">
                                     <thead>
                                         <tr class="bg-gray-50 text-[9px] font-black uppercase tracking-widest text-gray-400">
@@ -1217,7 +1224,11 @@
 
 
 
-            @if(($isReadOnly ?? false) && $employee->pdsSectionReviews->contains('status', 'pending'))
+            @php
+                $hrReviewSections = ['personal' => 'Personal Information', 'family' => 'Family Background', 'education' => 'Educational Background', 'eligibility' => 'Civil Service Eligibility', 'work' => 'Work Experience', 'voluntary' => 'Voluntary Work', 'training' => 'Training', 'otherinfo' => 'Other Information', 'declaration' => 'References'];
+                $hasPendingHrReview = $employee->pdsSectionReviews->whereIn('section_name', array_values($hrReviewSections))->contains('status', 'pending');
+            @endphp
+            @if(($isReadOnly ?? false) && $hasPendingHrReview)
                 <section data-pds-hr-review class="mt-6 rounded-xl border border-slate-200 bg-white p-5 shadow-sm print:hidden">
                     <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 pb-4">
                         <h3 class="text-base font-bold text-slate-900">HR Review</h3>
@@ -1226,13 +1237,13 @@
                             <button type="submit" data-approval-question="Approve all pending PDS updates?" data-approval-label="Approve All" class="inline-flex items-center gap-2 rounded-lg bg-blue-900 px-5 py-2.5 text-xs font-bold uppercase tracking-wider text-white hover:bg-blue-800"><i class="fa-solid fa-check" aria-hidden="true"></i>Approve All</button>
                         </form>
                     </div>
-                    @foreach(['personal' => 'Personal Information', 'family' => 'Family Background', 'education' => 'Educational Background', 'eligibility' => 'Civil Service Eligibility', 'work' => 'Work Experience', 'voluntary' => 'Voluntary Work', 'training' => 'Training', 'otherinfo' => 'Other Information', 'declaration' => 'References'] as $reviewTab => $sectionName)
+                    @foreach($hrReviewSections as $reviewTab => $sectionName)
                         @php
                             $sectionReview = $employee->pdsSectionReviews->firstWhere('section_name', $sectionName);
                             $changedLabels = $pdsReviewUpdates[$reviewTab] ?? [];
                         @endphp
                         <div x-show="tab === @js($reviewTab)" x-cloak class="mt-4">
-                            <div class="flex flex-wrap items-center gap-3"><p class="text-sm font-semibold text-slate-700">Active Section: <strong class="text-blue-900">{{ $sectionName }}</strong></p><span class="rounded-full px-3 py-1 text-xs font-semibold {{ $sectionReview?->status === 'pending' ? 'bg-amber-100 text-amber-800' : ($sectionReview?->status === 'approved' ? 'bg-green-50 text-green-700' : 'bg-slate-100 text-slate-600') }}">{{ $sectionReview?->status === 'pending' ? 'To Review' : ($sectionReview ? ucfirst($sectionReview->status) : 'No updates awaiting review') }}</span></div>
+                            <div class="flex flex-wrap items-center gap-3"><p class="text-sm font-semibold text-slate-700">Active Section: <strong class="text-blue-900">{{ $sectionName }}</strong></p><span class="rounded-full px-3 py-1 text-xs font-semibold {{ $sectionReview?->status === 'pending' ? 'bg-amber-100 text-amber-800' : ($sectionReview?->status === 'approved' ? 'bg-green-50 text-green-700' : ($sectionReview?->status === 'rejected' ? 'bg-amber-50 text-amber-800' : 'bg-slate-100 text-slate-600')) }}">{{ $sectionReview?->status === 'pending' ? 'To Review' : ($sectionReview?->status === 'rejected' ? 'Returned' : ($sectionReview ? ucfirst($sectionReview->status) : 'No updates awaiting review')) }}</span></div>
                             @if($sectionReview?->status === 'pending')
                                 <div data-pds-changed-fields class="mt-4 border-l-4 border-rose-300 bg-rose-50/70 px-4 py-3"><h4 class="text-xs font-bold uppercase tracking-wider text-rose-800">Changed fields</h4>
                                     @if(count($changedLabels))<ul class="mt-2 flex flex-wrap gap-2">@foreach($changedLabels as $changedLabel)<li class="rounded-full border border-rose-100 bg-white px-3 py-1 text-xs font-semibold text-rose-700">{{ $changedLabel }}</li>@endforeach</ul>@else<p class="mt-2 text-xs text-slate-500">No specific changed fields are pending for this section.</p>@endif
@@ -1252,7 +1263,26 @@
                 </section>
             @endif
             <x-pds-hr-remarks :reviews="$employee->pdsSectionReviews" />
-            <x-document-remarks-history :histories="$pdsRemarkHistory ?? collect()" title="PDS Remarks History" />
+
+            {{-- PDS Remarks History Modal --}}
+            <div x-show="historyModalOpen" x-cloak @keydown.escape.window="historyModalOpen = false" class="fixed inset-0 z-[100000] flex items-center justify-center p-4 print:hidden" role="dialog" aria-modal="true" aria-labelledby="pds-history-modal-title">
+                <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm" @click="historyModalOpen = false"></div>
+                <div class="relative z-10 flex max-h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl">
+                    <div class="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-6 py-4">
+                        <div class="flex items-center gap-2.5">
+                            <i class="fa-solid fa-clock-rotate-left text-blue-900" aria-hidden="true"></i>
+                            <h3 id="pds-history-modal-title" class="text-sm font-black uppercase tracking-widest text-slate-800">PDS Remarks History</h3>
+                            <span class="rounded-full bg-slate-200/80 px-2.5 py-0.5 text-[11px] font-bold text-slate-700">{{ ($pdsRemarkHistory ?? collect())->count() }}</span>
+                        </div>
+                    </div>
+                    <div class="min-h-0 flex-1 overflow-y-auto p-6">
+                        <x-document-remarks-history :histories="$pdsRemarkHistory ?? collect()" title="PDS Remarks History" :embedded="true" />
+                    </div>
+                    <div class="flex items-center justify-end border-t border-slate-100 bg-slate-50 px-6 py-3">
+                        <button type="button" @click="historyModalOpen = false" class="rounded-lg border border-slate-300 bg-white px-5 py-2 text-xs font-bold uppercase tracking-wider text-slate-700 hover:bg-slate-100">Close</button>
+                    </div>
+                </div>
+            </div>
         </div>
     </div>
 
@@ -1312,6 +1342,10 @@
     line-height: 1.125rem !important;
     font-weight: 500 !important;
             color: #475569 !important;
+        }
+        #pds-data-fields fieldset {
+            min-width: 0 !important;
+            max-width: 100% !important;
         }
         #pds-data-fields input:not([type="radio"]):not([type="checkbox"]):not([type="file"]):not([type="hidden"]),
         #pds-data-fields select {

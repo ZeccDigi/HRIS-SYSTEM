@@ -418,7 +418,7 @@ class ReportController extends Controller
                 $this->metric('Approaching (55–59)', $approachingCount, 'green', 'check'),
             ],
             'Retirement Classification',
-            $this->countCells($rows, 6)->all(),
+            $this->countCells($rows, 6),
             ['Employee', 'Division', 'Date of Birth', 'Age', 'Years in Service', 'Retirement / Target Date', 'Classification'],
             $rows->all(),
             $includedEmployees->unique('id')->values(),

@@ -11,7 +11,7 @@ class PdsSubmissionService
     public const RELATIONS = ['personal'=>'pdsPersonal','family'=>'pdsFamily','children'=>'pdsChildren','education'=>'pdsEducation','eligibility'=>'pdsEligibilities','work_experience'=>'pdsWorkExperiences','voluntary'=>'pdsVoluntaryWorks','training'=>'pdsTrainings','others'=>'pdsOthers','references'=>'pdsReferences','questionnaire'=>'pdsQuestionnaire','gov_id'=>'pdsGovId'];
     public const FIELDS = [
         'personal' => ['surname','firstname','middlename','name_extension','date_of_birth','place_of_birth','sex','civil_status','height_m','weight_kg','blood_type','pagibig_id_no','philhealth_no','sss_no','tin_no','agency_employee_no','umid_no','philsys_no','citizenship','citizenship_type','citizenship_country','res_house_no','res_street','res_subdivision','res_region','res_province','res_city','res_barangay','res_zip_code','perm_house_no','perm_street','perm_subdivision','perm_region','perm_province','perm_city','perm_barangay','perm_zip_code','telephone_no','mobile_no','email_address'],
-        'family' => ['spouse_surname','spouse_firstname','spouse_middlename','spouse_extension','spouse_occupation','spouse_employer','spouse_business_address','spouse_telephone_no'],
+        'family' => ['spouse_surname','spouse_firstname','spouse_middlename','spouse_extension','spouse_occupation','spouse_employer','spouse_business_address','spouse_telephone_no','father_surname','father_firstname','father_middlename','father_extension','mother_maiden_surname','mother_firstname','mother_middlename'],
         'children' => ['fullname','date_of_birth'],
         'education' => ['level','school_name','course','period_from','period_to','year_graduated','honors'],
         'eligibility' => ['title','rating','date_of_exam'],
@@ -137,8 +137,7 @@ class PdsSubmissionService
         }
         foreach ($details as $field=>$questions) {
             $yes = collect($questions)->contains(fn ($q)=>in_array($request->input("questionnaire.$q"), ['1',1,true], true));
-            if ($yes) $require("questionnaire.$field", 'Declaration: '.str_replace('_',' ',$field), false);
-            else { $data=$request->input('questionnaire',[]); $data[$field] = $field === 'q35_date_filed' ? null : 'N/A'; $request->merge(['questionnaire'=>$data]); }
+            if (!$yes) { $data=$request->input('questionnaire',[]); $data[$field] = $field === 'q35_date_filed' ? null : 'N/A'; $request->merge(['questionnaire'=>$data]); }
         }
         if (!$request->hasFile('pds_photo') && blank($employee->profile_picture)) $errors['pds_photo']='Declaration: upload an official photo.';
         if (!$request->hasFile('pds_signature') && blank($employee->pdsGovId?->signature_path) && blank($employee->e_signature_path)) $errors['pds_signature']='Declaration: upload your signature.';

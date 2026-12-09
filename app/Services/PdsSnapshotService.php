@@ -105,10 +105,8 @@ class PdsSnapshotService
                 $data['relations'][$relation] = $live['relations'][$relation];
             }
         }
-        if (in_array('Personal Information', $sections, true)) {
-            $data['employee']['profile_picture'] = $live['employee']['profile_picture'] ?? null;
-        }
         if (in_array('References', $sections, true)) {
+            $data['employee']['profile_picture'] = $live['employee']['profile_picture'] ?? null;
             $data['employee']['e_signature_path'] = $live['employee']['e_signature_path'] ?? null;
         }
         $decodeNa = fn ($value) => is_array($value) ? $value : (json_decode($value ?? '[]', true) ?: []);
@@ -217,12 +215,24 @@ class PdsSnapshotService
                 if (!$fields) {
                     if ($reviews->has($section)) {
                         $old = $reviews->get($section);
-                        $reviews->put($section, [...$old, 'status'=>'approved', 'changed_fields'=>[], 'remarks'=>null]);
+                        $oldStatus = $old['status'] ?? null;
+                        $hasActiveRemark = \App\Support\ApproverRemark::visible($old['remarks'] ?? null) !== null;
+                        if ($oldStatus === 'rejected') {
+                            if (!empty($old['changed_fields'])) {
+                                $reviews->put($section, [...$old, 'status' => 'pending', 'changed_fields' => [], 'reviewed_by_id' => null]);
+                            }
+                        } elseif ($oldStatus === 'pending') {
+                            if ($hasActiveRemark) {
+                                $reviews->put($section, [...$old, 'changed_fields' => []]);
+                            } else {
+                                $reviews->put($section, [...$old, 'status' => 'approved', 'changed_fields' => [], 'reviewed_by_id' => null]);
+                            }
+                        }
                     }
                     continue;
                 }
                 $old = $reviews->get($section, []);
-                $reviews->put($section, ['section_name' => $section, 'status' => 'pending', 'remarks' => null,
+                $reviews->put($section, [...$old, 'section_name' => $section, 'status' => 'pending', 'remarks' => $old['remarks'] ?? null,
                     'changed_fields' => array_values(array_unique($fields)), 'reviewed_by_id' => null]);
             }
             $snapshot->draft_data = $data;
@@ -247,7 +257,7 @@ class PdsSnapshotService
             }
             $snapshot->reviews = $reviews->map(function ($review) use ($pending, $status, $remarks) {
                 if ($pending->contains(fn ($item) => $item['section_name'] === $review['section_name'])) {
-                    $review['status'] = $status; $review['remarks'] = $remarks; $review['reviewed_by_id'] = auth()->id();
+                    $review['status'] = $status; $review['remarks'] = $status === 'approved' ? null : $remarks; $review['reviewed_by_id'] = auth()->id();
                     if ($status === 'approved') $review['changed_fields'] = [];
                 }
                 return $review;

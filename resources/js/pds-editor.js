@@ -37,9 +37,9 @@ window.pdsEditor = {
                 if(normal(key,values[key])!==normal(key,baseline))dirty.add(tabs[prefix]);
             }
             for(const tab of config.uploadTabs??[]){
-                if([...pending].some(key=>tab==='personal'?key==='pds_photo':tab==='declaration'?key.includes('signature'):key.startsWith('training.')&&key.includes('attachment')))dirty.add(tab);
+                if([...pending].some(key=>tab==='declaration'?(key==='pds_photo'||key.includes('signature')):key.startsWith('training.')&&key.includes('attachment')))dirty.add(tab);
             }
-            form.querySelectorAll('input[type="file"]').forEach(el=>{if(el.files?.length)dirty.add(el.name==='pds_photo'?'personal':el.name==='pds_signature'?'declaration':'training');});
+            form.querySelectorAll('input[type="file"]').forEach(el=>{if(el.files?.length)dirty.add((el.name==='pds_photo'||el.name==='pds_signature')?'declaration':'training');});
             root.querySelectorAll('nav[aria-label="PDS sections"] button').forEach(button=>{
                 const tab=button.getAttribute('@click')?.match(/tab = '([^']+)'/)?.[1];
                 let dot=button.querySelector('[data-pds-change-dot]');

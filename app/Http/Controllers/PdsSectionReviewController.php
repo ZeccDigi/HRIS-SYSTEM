@@ -56,7 +56,7 @@ class PdsSectionReviewController extends Controller
 
         $review->fill([
             'status' => $validated['status'],
-            'remarks' => $validated['remarks'] ?? null,
+            'remarks' => $validated['status'] === 'approved' ? null : ($validated['remarks'] ?? null),
             'reviewed_by_id' => auth()->id(),
         ]);
 
@@ -90,12 +90,20 @@ class PdsSectionReviewController extends Controller
 
         $year = $this->reviewYear($employee);
         if ($year !== (int) now()->year || $year !== (int) ($employee->pds_record_year ?? now()->year)) {
-            app(PdsSnapshotService::class)->reviewHistorical($employee, $year, null, 'approved', $remarks);
+            $snapshotService = app(PdsSnapshotService::class);
+            $pendingSections = $snapshotService->draftForYear($employee, $year)->pdsSectionReviews
+                ->where('status', 'pending')
+                ->pluck('section_name')
+                ->all();
+            $snapshotService->reviewHistorical($employee, $year, null, 'approved', $remarks);
+            foreach ($pendingSections as $sectionName) {
+                $this->recordRemarkHistory($employee->id, $year, $sectionName, 'approved', $remarks);
+            }
             AuditLogListener::logActivity('Approve All PDS Sections', 'Employees', "Approved pending {$year} PDS sections for employee #{$employee->id}.", auth()->user());
             return back()->with('success', "Pending {$year} PDS sections approved.");
         }
 
-        DB::transaction(function () use ($employee, $remarks) {
+        DB::transaction(function () use ($employee, $remarks, $year) {
         $employee->newQuery()->whereKey($employee->id)->lockForUpdate()->firstOrFail();
         $sections = $employee->pdsSectionReviews()->where('status', 'pending')->lockForUpdate()->pluck('section_name')->all();
         abort_if(empty($sections), 409, 'There are no pending PDS updates to approve.');
@@ -104,11 +112,12 @@ class PdsSectionReviewController extends Controller
                 ['section_name' => $sectionName],
                 [
                     'status' => 'approved',
-                    'remarks' => $remarks,
+                    'remarks' => null,
                     'changed_fields' => [],
                     'reviewed_by_id' => auth()->id(),
                 ]
             );
+            $this->recordRemarkHistory($employee->id, $year, $sectionName, 'approved', $remarks);
         }
 
         app(PdsSnapshotService::class)->publishSections($employee, $sections);
@@ -128,41 +137,72 @@ class PdsSectionReviewController extends Controller
     public function rejectAll(Request $request, Employee $employee)
     {
         $validated = $request->validate([
-            'remarks' => ['required', 'string'],
+            'remarks' => ['nullable', 'string', 'max:2000'],
+            'section_remarks' => ['nullable', 'array'],
+            'section_remarks.*' => ['nullable', 'string', 'max:2000'],
         ]);
+
+        $sectionRemarks = collect($validated['section_remarks'] ?? [])
+            ->map(fn ($text) => trim((string) $text))
+            ->filter(fn ($text) => $text !== '')
+            ->all();
+        $overallRemark = trim((string) ($validated['remarks'] ?? ''));
+
+        if ($sectionRemarks === [] && $overallRemark === '') {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'remarks' => 'Please enter remarks for at least one section before returning.',
+            ]);
+        }
 
         $year = $this->reviewYear($employee);
         if ($year !== (int) now()->year || $year !== (int) ($employee->pds_record_year ?? now()->year)) {
-            app(PdsSnapshotService::class)->reviewHistorical($employee, $year, null, 'rejected', $validated['remarks']);
-            AuditLogListener::logActivity('Reject All PDS Sections', 'Employees', "Rejected pending {$year} PDS sections for employee #{$employee->id}.", auth()->user());
-            return back()->with('success', "Pending {$year} PDS sections rejected.");
+            $snapshotService = app(PdsSnapshotService::class);
+            if ($sectionRemarks !== []) {
+                foreach ($sectionRemarks as $sectionName => $remarkText) {
+                    $snapshotService->reviewHistorical($employee, $year, $sectionName, 'rejected', $remarkText);
+                    $this->recordRemarkHistory($employee->id, $year, $sectionName, 'rejected', $remarkText);
+                }
+            } else {
+                $pendingSections = $snapshotService->draftForYear($employee, $year)->pdsSectionReviews
+                    ->where('status', 'pending')
+                    ->pluck('section_name')
+                    ->all();
+                $snapshotService->reviewHistorical($employee, $year, null, 'rejected', $overallRemark);
+                foreach ($pendingSections as $sectionName) {
+                    $this->recordRemarkHistory($employee->id, $year, $sectionName, 'rejected', $overallRemark);
+                }
+            }
+            AuditLogListener::logActivity('Reject All PDS Sections', 'Employees', "Returned pending {$year} PDS sections for employee #{$employee->id}.", auth()->user());
+            return back()->with('success', "Pending {$year} PDS sections returned.");
         }
 
-        DB::transaction(function () use ($employee, $validated) {
-        $employee->newQuery()->whereKey($employee->id)->lockForUpdate()->firstOrFail();
-        $sections = $employee->pdsSectionReviews()->where('status', 'pending')->lockForUpdate()->pluck('section_name')->all();
-        abort_if(empty($sections), 409, 'There are no pending PDS updates to reject.');
-        foreach ($sections as $sectionName) {
-            $employee->pdsSectionReviews()->updateOrCreate(
-                ['section_name' => $sectionName],
-                [
-                    'status' => 'rejected',
-                    'remarks' => $validated['remarks'],
-                    'reviewed_by_id' => auth()->id(),
-                ]
-            );
-        }
-        app(PdsSnapshotService::class)->syncLiveDraft($employee);
+        DB::transaction(function () use ($employee, $sectionRemarks, $overallRemark, $year) {
+            $employee->newQuery()->whereKey($employee->id)->lockForUpdate()->firstOrFail();
+            $sections = $employee->pdsSectionReviews()->where('status', 'pending')->lockForUpdate()->pluck('section_name')->all();
+            abort_if(empty($sections), 409, 'There are no pending PDS updates to return.');
+            foreach ($sections as $sectionName) {
+                $remark = $sectionRemarks[$sectionName] ?? ($overallRemark !== '' ? $overallRemark : null);
+                $employee->pdsSectionReviews()->updateOrCreate(
+                    ['section_name' => $sectionName],
+                    [
+                        'status' => 'rejected',
+                        'remarks' => $remark,
+                        'reviewed_by_id' => auth()->id(),
+                    ]
+                );
+                $this->recordRemarkHistory($employee->id, $year, $sectionName, 'rejected', $remark);
+            }
+            app(PdsSnapshotService::class)->syncLiveDraft($employee);
         });
 
         AuditLogListener::logActivity(
             'Reject All PDS Sections',
             'Employees',
-            'Rejected all PDS sections for employee ' . trim(($employee->firstname ?? '') . ' ' . ($employee->lastname ?? '')),
+            'Returned pending PDS sections for employee ' . trim(($employee->firstname ?? '') . ' ' . ($employee->lastname ?? '')),
             auth()->user()
         );
 
-        return back()->with('success', 'PDS sections have been rejected successfully.');
+        return back()->with('success', 'PDS updates have been returned for revision.');
     }
 
     private function reviewYear(Employee $employee): int
